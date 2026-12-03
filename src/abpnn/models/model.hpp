@@ -57,6 +57,9 @@ class Model : public torch::nn::Module {
 
   // Model-specific statistics, logged with every evaluation (for example, edge counts).
   virtual nlohmann::json stats() const { return nlohmann::json::object(); }
+
+  // Static structure (for example, edges per topology class), stored once in the run summary.
+  virtual nlohmann::json structure() const { return nlohmann::json::object(); }
 };
 
 using ModelPtr = std::shared_ptr<Model>;

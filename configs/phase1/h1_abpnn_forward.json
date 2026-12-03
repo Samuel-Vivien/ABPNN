@@ -1,0 +1,58 @@
+{
+  "name": "h1_abpnn_forward",
+  "description": "H1 comparator (a): forward-only ABPNN (forward-adjacent and forward long-range edges) at the same 12,288-edge budget and K.",
+  "task": {
+    "type": "digits",
+    "val_fraction": 0.15,
+    "split_seed": 0,
+    "occlusion": {
+      "patch": 4,
+      "fill": 0.0,
+      "train": true,
+      "eval": true,
+      "seed": 0
+    }
+  },
+  "model": {
+    "type": "abpnn",
+    "layers": 4,
+    "width": 64,
+    "steps": 10,
+    "alpha": 0.5,
+    "activation": "tanh",
+    "input": "drive",
+    "edge_budget": 12288,
+    "allocation": {
+      "forward_adjacent": 0.5,
+      "forward_long": 0.1,
+      "lateral": 0.0,
+      "backward_adjacent": 0.0,
+      "backward_long": 0.0
+    },
+    "spectral_radius": 0.9,
+    "train_edges": true
+  },
+  "train": {
+    "epochs": 300,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0,
+    "select": "best_val"
+  },
+  "tune": {
+    "train.lr": [
+      0.0003,
+      0.001,
+      0.003
+    ]
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1
+}

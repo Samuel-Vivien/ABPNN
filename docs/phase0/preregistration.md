@@ -1,6 +1,6 @@
 # Pre-registration: success margins for H1–H10
 
-**Status:** Proposed on 2026-12-02. These margins must be confirmed or amended by the project owner before any hypothesis experiment runs.
+**Status:** Confirmed by the project owner on 2026-12-03, unchanged from the 2026-12-02 proposal (decision D23). Confirmation came before any hypothesis experiment ran.
 
 **After confirmation:**
 

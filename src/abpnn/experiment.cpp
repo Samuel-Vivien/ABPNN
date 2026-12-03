@@ -1,5 +1,6 @@
 #include "abpnn/experiment.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <iostream>
@@ -68,6 +69,34 @@ std::optional<nlohmann::json> cached_summary(const std::filesystem::path& dir, b
   return std::nullopt;
 }
 
+// Expands the configuration's "tune" section, e.g. {"train.lr": [0.0003, 0.001, 0.003]}, into one
+// list of extra overrides per combination of values (pre-registration rule 3: every model in a
+// comparison gets the same tuning budget). Keys already set with --set are not expanded, which
+// is also how a child process runs exactly one variant.
+std::vector<std::vector<std::string>> tune_variants(const Config& cfg, const RunOptions& options) {
+  std::vector<std::vector<std::string>> variants{{}};
+  if (!cfg.user().contains("tune")) return variants;
+  const nlohmann::json& tune = cfg.user()["tune"];
+  if (!tune.is_object()) throw ConfigError("tune must map config keys to lists of values");
+  for (auto it = tune.begin(); it != tune.end(); ++it) {
+    const std::string& key = it.key();
+    const bool fixed = std::any_of(options.overrides.begin(), options.overrides.end(),
+                                   [&](const std::string& o) { return o.rfind(key + "=", 0) == 0; });
+    if (fixed) continue;
+    if (!it.value().is_array() || it.value().empty()) throw ConfigError("tune." + key + " must be a non-empty list");
+    std::vector<std::vector<std::string>> next;
+    for (const auto& variant : variants) {
+      for (const auto& value : it.value()) {
+        auto extended = variant;
+        extended.push_back(key + "=" + value.dump());
+        next.push_back(std::move(extended));
+      }
+    }
+    variants = std::move(next);
+  }
+  return variants;
+}
+
 nlohmann::json dispatch(RunContext& ctx) {
   const auto type = ctx.cfg.get<std::string>("task.type", "digits");
   if (type == "digits") return train_digits(ctx);
@@ -103,6 +132,7 @@ RunOutcome run_single(const std::filesystem::path& config_path, uint64_t seed, c
   resolve_seeds(cfg, options);
   const nlohmann::json expect = cfg.section("expect");
   cfg.section("notes");
+  cfg.section("tune");  // Expanded by run_all; a single run uses the values it was given.
 
   const int threads = cfg.get("threads", 1);
   at::set_num_threads(threads);
@@ -155,13 +185,21 @@ std::vector<RunOutcome> run_all(const std::vector<std::filesystem::path>& config
     std::string name;
     uint64_t seed;
     nlohmann::json config_input;
+    std::vector<std::string> overrides;  // --set values plus this variant's tuned values.
   };
   std::vector<Job> jobs;
   for (const auto& path : configs) {
-    Config cfg = load_config(path, options);
-    const nlohmann::json config_input = cfg.user();
-    const std::string name = resolve_name(cfg, path, options);
-    for (uint64_t seed : resolve_seeds(cfg, options)) jobs.push_back({path, name, seed, config_input});
+    const Config base = load_config(path, options);
+    for (const auto& variant : tune_variants(base, options)) {
+      RunOptions variant_options = options;
+      variant_options.overrides.insert(variant_options.overrides.end(), variant.begin(), variant.end());
+      Config cfg = load_config(path, variant_options);
+      const nlohmann::json config_input = cfg.user();
+      const std::string name = resolve_name(cfg, path, variant_options);
+      for (uint64_t seed : resolve_seeds(cfg, variant_options)) {
+        jobs.push_back({path, name, seed, config_input, variant_options.overrides});
+      }
+    }
   }
 
   std::vector<RunOutcome> results(jobs.size());
@@ -175,7 +213,11 @@ std::vector<RunOutcome> run_all(const std::vector<std::filesystem::path>& config
   };
 
   if (options.jobs <= 1) {
-    for (size_t i = 0; i < jobs.size(); ++i) finish(i, run_single(jobs[i].config, jobs[i].seed, options));
+    for (size_t i = 0; i < jobs.size(); ++i) {
+      RunOptions job_options = options;
+      job_options.overrides = jobs[i].overrides;
+      finish(i, run_single(jobs[i].config, jobs[i].seed, job_options));
+    }
     return results;
   }
 
@@ -199,7 +241,7 @@ std::vector<RunOutcome> run_all(const std::vector<std::filesystem::path>& config
           args.push_back("--name");
           args.push_back(options.name);
         }
-        for (const auto& assignment : options.overrides) {
+        for (const auto& assignment : job.overrides) {
           args.push_back("--set");
           args.push_back(assignment);
         }

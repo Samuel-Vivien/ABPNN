@@ -1,0 +1,41 @@
+{
+  "name": "digits_mlp_wide",
+  "description": "Compute-matched MLP on clean digits (64-230-230-230), completing the Phase 0 baseline set.",
+  "task": {
+    "type": "digits",
+    "val_fraction": 0.15,
+    "split_seed": 0
+  },
+  "model": {
+    "type": "mlp",
+    "hidden": [
+      230,
+      230,
+      230
+    ],
+    "activation": "tanh",
+    "skip": "none"
+  },
+  "train": {
+    "epochs": 100,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0,
+    "select": "best_val"
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1,
+  "expect": {
+    "test_acc": {
+      "min": 0.93,
+      "source": "UCI optdigits documentation and Alpaydin & Kaynak (1998): about 97-98%; 93% is a sanity floor"
+    }
+  }
+}

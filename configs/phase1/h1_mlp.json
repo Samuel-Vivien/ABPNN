@@ -1,0 +1,49 @@
+{
+  "name": "h1_mlp",
+  "description": "H1 comparator (b), parameter-matched: 64-64-64-64 MLP (13,130 parameters).",
+  "task": {
+    "type": "digits",
+    "val_fraction": 0.15,
+    "split_seed": 0,
+    "occlusion": {
+      "patch": 4,
+      "fill": 0.0,
+      "train": true,
+      "eval": true,
+      "seed": 0
+    }
+  },
+  "model": {
+    "type": "mlp",
+    "hidden": [
+      64,
+      64,
+      64
+    ],
+    "activation": "tanh",
+    "skip": "none"
+  },
+  "train": {
+    "epochs": 300,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0,
+    "select": "best_val"
+  },
+  "tune": {
+    "train.lr": [
+      0.0003,
+      0.001,
+      0.003
+    ]
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1
+}

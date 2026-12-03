@@ -148,6 +148,38 @@ std::vector<std::string> sized_metrics(const Group& g, const std::string& prefix
 
 }  // namespace
 
+std::filesystem::path select_variant(const std::filesystem::path& path, const std::string& select_by, std::string* note) {
+  if (std::filesystem::is_directory(path)) return path;
+  const std::filesystem::path parent = path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
+  const std::string prefix = path.filename().string() + "__";
+  std::vector<std::filesystem::path> candidates;
+  if (std::filesystem::is_directory(parent)) {
+    for (const auto& entry : std::filesystem::directory_iterator(parent)) {
+      if (entry.is_directory() && entry.path().filename().string().rfind(prefix, 0) == 0) candidates.push_back(entry.path());
+    }
+  }
+  std::sort(candidates.begin(), candidates.end());
+  std::filesystem::path best;
+  double best_value = 0.0;
+  for (const auto& candidate : candidates) {
+    const auto v = metric_values(load_summaries(candidate), select_by);
+    if (v.empty()) continue;
+    const double m = stats::mean(v);
+    if (best.empty() || m > best_value) {
+      best = candidate;
+      best_value = m;
+    }
+  }
+  if (best.empty()) {
+    throw std::runtime_error("no runs at " + path.generic_string() + " and no tuned variants " + prefix + "*");
+  }
+  if (note) {
+    *note = "selected " + best.filename().string() + " of " + std::to_string(candidates.size()) + " variants (mean " +
+            select_by + " " + format_metric(select_by, best_value) + ")";
+  }
+  return best;
+}
+
 std::string build_report(const std::filesystem::path& runs_dir, std::string* csv) {
   const auto summaries = load_summaries(runs_dir);
   const auto groups = group_runs(summaries);
@@ -205,6 +237,38 @@ std::string build_report(const std::filesystem::path& runs_dir, std::string* csv
     os << "## Expectation checks\n\n";
     table(os, {"Configuration", "Expectation", "Mean", "Runs ok", "Result"}, checks);
     os << "**" << pass << " of " << checked << " configurations meet their expectations.**\n\n";
+  }
+
+  // Tuned configurations: variants <base>__<setting>; the one with the best mean validation
+  // accuracy is selected (pre-registration rule 3).
+  std::map<std::string, std::vector<const Group*>> variants;
+  for (const auto& [name, g] : groups) {
+    const auto cut = name.find("__");
+    if (cut != std::string::npos) variants[name.substr(0, cut)].push_back(&g);
+  }
+  std::vector<std::vector<std::string>> tuned;
+  for (const auto& [base, members] : variants) {
+    if (members.size() < 2) continue;
+    const Group* best = nullptr;
+    double best_value = 0.0;
+    for (const Group* g : members) {
+      const auto v = metric_values(g->runs, "val_acc");
+      if (v.empty()) continue;
+      if (!best || stats::mean(v) > best_value) {
+        best = g;
+        best_value = stats::mean(v);
+      }
+    }
+    if (!best) continue;
+    tuned.push_back({base, best->name.substr(base.size() + 2), mean_sd("val_acc", metric_values(best->runs, "val_acc")),
+                     best->primary.empty() ? "-" : best->primary + " " + mean_sd(best->primary, metric_values(best->runs, best->primary)),
+                     std::to_string(members.size())});
+  }
+  if (!tuned.empty()) {
+    os << "## Tuned configurations\n\n";
+    os << "Each configuration was run at every value of its `tune` settings. The selected setting has the best "
+          "mean validation accuracy; its test results are the ones used in comparisons.\n\n";
+    table(os, {"Configuration", "Selected setting", "val_acc", "Test result", "Variants"}, tuned);
   }
 
   // Overview.
@@ -293,8 +357,11 @@ std::string build_report(const std::filesystem::path& runs_dir, std::string* csv
 }
 
 std::string compare_runs(const CompareOptions& o, bool* supported) {
-  auto a = metric_values(load_summaries(o.a), o.metric);
-  auto b = metric_values(load_summaries(o.b), o.metric);
+  std::string note_a, note_b;
+  const std::filesystem::path dir_a = select_variant(o.a, o.select_by, &note_a);
+  const std::filesystem::path dir_b = select_variant(o.b, o.select_by, &note_b);
+  auto a = metric_values(load_summaries(dir_a), o.metric);
+  auto b = metric_values(load_summaries(dir_b), o.metric);
   if (a.size() < 2 || b.size() < 2) {
     throw std::runtime_error("need at least 2 successful runs with metric '" + o.metric + "' on each side (found " +
                              std::to_string(a.size()) + " and " + std::to_string(b.size()) + ")");
@@ -323,10 +390,12 @@ std::string compare_runs(const CompareOptions& o, bool* supported) {
   auto show = [&](double v) { return format_metric(o.metric, sign * v); };
   std::ostringstream os;
   os << "Metric: " << o.metric << (o.lower_is_better ? " (lower is better)" : " (higher is better)") << "\n";
-  os << "A: " << o.a.generic_string() << "  n = " << a.size() << "  mean " << show(stats::mean(a)) << "  sd "
+  os << "A: " << dir_a.generic_string() << "  n = " << a.size() << "  mean " << show(stats::mean(a)) << "  sd "
      << format_metric(o.metric, stats::stddev(a)) << "\n";
-  os << "B: " << o.b.generic_string() << "  n = " << b.size() << "  mean " << show(stats::mean(b)) << "  sd "
+  if (!note_a.empty()) os << "   " << note_a << "\n";
+  os << "B: " << dir_b.generic_string() << "  n = " << b.size() << "  mean " << show(stats::mean(b)) << "  sd "
      << format_metric(o.metric, stats::stddev(b)) << "\n";
+  if (!note_b.empty()) os << "   " << note_b << "\n";
   char line[256];
   std::snprintf(line, sizeof line, "Improvement of A over B: %s (Welch t = %.3f, df = %.1f, one-sided p = %.4g)\n",
                 format_metric(o.metric, w.diff).c_str(), w.t, w.df, w.p_greater);

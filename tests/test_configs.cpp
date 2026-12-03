@@ -13,13 +13,11 @@
 using namespace abpnn;
 using nlohmann::json;
 
-TEST_CASE(phase0_configs_run_and_use_every_key) {
-  const std::filesystem::path dir = "configs/phase0";
-  if (!std::filesystem::exists(dir)) SKIP("run the tests from the repository root");
-  const bool have_digits = std::filesystem::exists("data/optdigits/optdigits.tra");
-  const auto out = std::filesystem::temp_directory_path() / "abpnn_test_configs";
-  std::filesystem::remove_all(out);
+namespace {
 
+// Runs every configuration in dir once (seed 0, tiny budget) and returns how many ran.
+int smoke_test_configs(const std::filesystem::path& dir, const std::filesystem::path& out) {
+  const bool have_digits = std::filesystem::exists("data/optdigits/optdigits.tra");
   int ran = 0;
   for (const auto& entry : std::filesystem::directory_iterator(dir)) {
     if (entry.path().extension() != ".json") continue;
@@ -45,19 +43,36 @@ TEST_CASE(phase0_configs_run_and_use_every_key) {
     if (!unused.empty()) ABPNN_TEST_FAIL(file << " sets keys that are never read: " << unused.dump());
     ++ran;
   }
+  return ran;
+}
+
+}  // namespace
+
+TEST_CASE(phase0_configs_run_and_use_every_key) {
+  const std::filesystem::path dir = "configs/phase0";
+  if (!std::filesystem::exists(dir)) SKIP("run the tests from the repository root");
+  const auto out = std::filesystem::temp_directory_path() / "abpnn_test_configs";
+  std::filesystem::remove_all(out);
+  const int ran = smoke_test_configs(dir, out);
   EXPECT(ran > 0);
 
   // The report covers every run; it is left in the temporary directory for inspection.
   std::string csv;
   const std::string report = build_report(out, &csv);
   std::ofstream(out / "report.md") << report;
-  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
-    if (entry.path().extension() != ".json") continue;
-    if (!have_digits && read_json(entry.path())["task"]["type"] != "copy" &&
-        read_json(entry.path())["task"]["type"] != "recall" && read_json(entry.path())["task"]["type"] != "parity") {
-      continue;
-    }
-    EXPECT(report.find(entry.path().stem().string()) != std::string::npos);
-  }
   EXPECT(std::count(csv.begin(), csv.end(), '\n') == ran + 1);
+  if (std::filesystem::exists("data/optdigits/optdigits.tra")) {
+    for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+      if (entry.path().extension() == ".json") EXPECT(report.find(entry.path().stem().string()) != std::string::npos);
+    }
+  }
+}
+
+TEST_CASE(phase1_configs_run_and_use_every_key) {
+  const std::filesystem::path dir = "configs/phase1";
+  if (!std::filesystem::exists(dir)) SKIP("run the tests from the repository root");
+  if (!std::filesystem::exists("data/optdigits/optdigits.tra")) SKIP("digits not downloaded");
+  const auto out = std::filesystem::temp_directory_path() / "abpnn_test_configs_phase1";
+  std::filesystem::remove_all(out);
+  EXPECT(smoke_test_configs(dir, out) > 0);
 }

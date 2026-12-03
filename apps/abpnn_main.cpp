@@ -28,8 +28,11 @@ Usage:
   abpnn suite <config-dir> [options]     Train every *.json in a directory, then write a report
   abpnn report <runs-dir> [--out FILE]   Aggregate finished runs into Markdown and CSV
   abpnn compare <runs-A> <runs-B> --metric NAME [--margin X] [--noninferiority]
-                [--lower-is-better] [--alpha A]
-                                         Test A against B with the pre-registered rule
+                [--lower-is-better] [--alpha A] [--select-by METRIC]
+                                         Test A against B with the pre-registered rule.
+                                         For a tuned configuration, pass its name without the
+                                         __setting suffix; the variant with the best mean
+                                         --select-by (default val_acc) is used.
   abpnn info                             Show build information
 
 Options for run and suite:
@@ -180,7 +183,7 @@ int command_report(const std::vector<std::string>& tokens) {
 }
 
 int command_compare(const std::vector<std::string>& tokens) {
-  const Args args = parse(tokens, {"noninferiority", "lower-is-better"}, {"metric", "margin", "alpha"});
+  const Args args = parse(tokens, {"noninferiority", "lower-is-better"}, {"metric", "margin", "alpha", "select-by"});
   if (args.positional.size() != 2) throw std::runtime_error("usage: abpnn compare <runs-A> <runs-B> --metric NAME");
   abpnn::CompareOptions o;
   o.a = args.positional[0];
@@ -190,6 +193,7 @@ int command_compare(const std::vector<std::string>& tokens) {
   o.alpha = std::stod(args.option("alpha", "0.05"));
   o.noninferiority = args.flag("noninferiority");
   o.lower_is_better = args.flag("lower-is-better");
+  o.select_by = args.option("select-by", "val_acc");
   bool supported = false;
   std::cout << abpnn::compare_runs(o, &supported);
   return 0;

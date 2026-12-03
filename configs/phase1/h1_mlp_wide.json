@@ -1,0 +1,49 @@
+{
+  "name": "h1_mlp_wide",
+  "description": "H1 comparator (b), compute-matched: 64-230-230-230 MLP, 122,820 MACs per image versus ABPNN's 123,520 (pre-registration rule 4).",
+  "task": {
+    "type": "digits",
+    "val_fraction": 0.15,
+    "split_seed": 0,
+    "occlusion": {
+      "patch": 4,
+      "fill": 0.0,
+      "train": true,
+      "eval": true,
+      "seed": 0
+    }
+  },
+  "model": {
+    "type": "mlp",
+    "hidden": [
+      230,
+      230,
+      230
+    ],
+    "activation": "tanh",
+    "skip": "none"
+  },
+  "train": {
+    "epochs": 300,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0,
+    "select": "best_val"
+  },
+  "tune": {
+    "train.lr": [
+      0.0003,
+      0.001,
+      0.003
+    ]
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1
+}

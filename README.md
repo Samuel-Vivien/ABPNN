@@ -7,7 +7,8 @@ Research code for the architecture specified in [ABPNN_v0.2.md](ABPNN_v0.2.md). 
 | Phase | State |
 | --- | --- |
 | 0. Foundations | Exit criterion met on 2026-12-02: all 20 baseline configurations ran on 5 seeds, and every expectation check passed ([results](docs/phase0/README.md#results)). Still open: confirming the [pre-registered margins](docs/phase0/preregistration.md), and the follow-up items of the [literature review](docs/phase0/literature_review.md). |
-| 1. Core recurrent engine | Not started. The ABPNN model plugs into the same harness. |
+| 1. Core recurrent engine | Exit criterion met on 2026-12-03. The engine passes all §4.9 invariants. H1 is not supported. H2 is supported only by construction at K = 3 and not supported at K = 10. Training pushed feedback into a regime that does not settle, which Phase 2 addresses. See [docs/phase1/README.md](docs/phase1/README.md). |
+| 2. Feedback and iterative inference | Not started |
 
 ## Requirements
 
@@ -88,6 +89,9 @@ Each run writes `runs/<suite>/<name>/seed<k>/` containing:
 
 - Finished runs are skipped when you run them again, unless you pass `--force`.
 - `--set` overrides become part of the run name, so sweeps never overwrite each other.
+- A config's `tune` section, for example `{"train.lr": [0.0003, 0.001, 0.003]}`, runs one variant per value.
+  - The report's "Tuned configurations" table shows the variant with the best mean validation accuracy.
+  - `compare` uses that variant when given the configuration's base name.
 - `report` writes `report.md` and a per-run `report.csv`. Its expectation checks implement the Phase 0 exit criterion.
 
 ## Repository layout
@@ -99,7 +103,7 @@ Each run writes `runs/<suite>/<name>/seed<k>/` containing:
 | `configs/phase0/` | Baseline configurations |
 | `src/abpnn/common/` | Configuration, random numbers, I/O, statistics, build info |
 | `src/abpnn/data/` | UCI digits (including occlusion and task splits) and the synthetic sequence tasks |
-| `src/abpnn/models/` | Baselines: MLP, sparse MLP (static, SET, RigL), RNN/GRU, Transformer |
+| `src/abpnn/models/` | The ABPNN engine (`abpnn_net`, `topology`) and the baselines: MLP, sparse MLP (static, SET, RigL), RNN/GRU, Transformer |
 | `src/abpnn/train/` | AdamW, and the trainers for digits, continual learning, and sequences |
 | `src/abpnn/eval/` | Continual-learning metrics, reports, and hypothesis comparisons |
 | `apps/` | The `abpnn` command-line program |

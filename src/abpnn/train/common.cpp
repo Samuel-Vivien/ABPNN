@@ -92,11 +92,14 @@ void save_checkpoint(const Model& model, const std::filesystem::path& path) {
 nlohmann::json model_info(const Model& model, int64_t seq_len) {
   int64_t total = 0;
   for (const auto& p : model.parameters()) total += p.numel();
-  return {{"model", model.describe()},
-          {"params", model.learned_params()},
-          {"params_allocated", total},
-          {"macs", model.macs(seq_len)},
-          {"stats", model.stats()}};
+  nlohmann::json info = {{"model", model.describe()},
+                         {"params", model.learned_params()},
+                         {"params_allocated", total},
+                         {"macs", model.macs(seq_len)},
+                         {"stats", model.stats()}};
+  const nlohmann::json structure = model.structure();
+  if (!structure.empty()) info["structure"] = structure;
+  return info;
 }
 
 }  // namespace abpnn

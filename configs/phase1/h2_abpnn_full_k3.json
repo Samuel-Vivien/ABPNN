@@ -1,0 +1,51 @@
+{
+  "name": "h2_abpnn_full_k3",
+  "description": "H2 subject: full ABPNN topology at K = 3, clean digits.",
+  "task": {
+    "type": "digits",
+    "val_fraction": 0.15,
+    "split_seed": 0
+  },
+  "model": {
+    "type": "abpnn",
+    "layers": 4,
+    "width": 64,
+    "steps": 3,
+    "alpha": 0.5,
+    "activation": "tanh",
+    "input": "drive",
+    "edge_budget": 12288,
+    "allocation": {
+      "forward_adjacent": 0.5,
+      "forward_long": 0.1,
+      "lateral": 0.15,
+      "backward_adjacent": 0.15,
+      "backward_long": 0.1
+    },
+    "spectral_radius": 0.9,
+    "train_edges": true
+  },
+  "train": {
+    "epochs": 100,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0,
+    "select": "best_val"
+  },
+  "tune": {
+    "train.lr": [
+      0.0003,
+      0.001,
+      0.003
+    ]
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1
+}

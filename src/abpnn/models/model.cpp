@@ -2,6 +2,7 @@
 
 #include "abpnn/common/config.hpp"
 #include "abpnn/common/rng.hpp"
+#include "abpnn/models/abpnn_net.hpp"
 #include "abpnn/models/mlp.hpp"
 #include "abpnn/models/recurrent.hpp"
 #include "abpnn/models/sparse_mlp.hpp"
@@ -90,7 +91,28 @@ ModelPtr make_model(Config& cfg, const ModelIO& io, uint64_t seed) {
     return std::make_shared<Transformer>(io, o);
   }
 
-  throw ConfigError("unknown model.type '" + type + "' (expected mlp, sparse_mlp, rnn, gru or transformer)");
+  if (type == "abpnn") {
+    require_kind(io, InputKind::Features, type);
+    AbpnnOptions o;
+    o.layers = cfg.get<int64_t>("model.layers", o.layers);
+    o.width = cfg.get<int64_t>("model.width", o.width);
+    o.steps = cfg.get<int64_t>("model.steps", o.steps);
+    o.alpha = cfg.get("model.alpha", o.alpha);
+    o.activation = parse_activation(cfg.get<std::string>("model.activation", "tanh"));
+    const auto input = cfg.get<std::string>("model.input", "drive");
+    if (input != "drive" && input != "clamp") throw ConfigError("model.input must be 'drive' or 'clamp'");
+    o.clamp_input = input == "clamp";
+    o.edge_budget = cfg.get<int64_t>("model.edge_budget", o.edge_budget);
+    for (int c = 0; c < kEdgeClasses; ++c) {
+      o.allocation[c] = cfg.get(std::string("model.allocation.") + edge_class_key(c), kDefaultAllocation[c]);
+    }
+    o.spectral_radius = cfg.get("model.spectral_radius", o.spectral_radius);
+    o.train_edges = cfg.get("model.train_edges", o.train_edges);
+    o.seed = derive_seed(seed, "abpnn-topology");
+    return std::make_shared<AbpnnNet>(io, o);
+  }
+
+  throw ConfigError("unknown model.type '" + type + "' (expected mlp, sparse_mlp, rnn, gru, transformer or abpnn)");
 }
 
 }  // namespace abpnn

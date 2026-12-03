@@ -86,6 +86,35 @@ TEST_CASE(editing_a_config_invalidates_its_finished_runs) {
   EXPECT(rerun.summary["config_input"] == config);
 }
 
+TEST_CASE(tune_expands_variants_and_compare_selects_the_best) {
+  const auto dir = fresh_dir("tune");
+  json config = tiny_copy_config();
+  config["seeds"] = {0, 1};
+  config["tune"] = {{"train.lr", {0.001, 0.003}}};
+  const auto path = write_config(dir, config);
+  RunOptions options = quiet_options(dir / "runs");
+  options.progress = false;
+  EXPECT_EQ(run_all({path}, options).size(), size_t{4});
+  EXPECT(std::filesystem::exists(dir / "runs" / "smoke__train.lr=0.001" / "seed1" / "summary.json"));
+  EXPECT(std::filesystem::exists(dir / "runs" / "smoke__train.lr=0.003" / "seed0" / "summary.json"));
+
+  RunOptions pinned = options;  // A tuned key set with --set runs only that value (and reuses it).
+  pinned.overrides = {"train.lr=0.003"};
+  const auto rerun = run_all({path}, pinned);
+  EXPECT_EQ(rerun.size(), size_t{2});
+  EXPECT(rerun[0].cached && rerun[1].cached);
+
+  std::string note;
+  const auto chosen = select_variant(dir / "runs" / "smoke", "val_acc", &note);
+  EXPECT(chosen.filename().string().rfind("smoke__train.lr=", 0) == 0);
+  EXPECT(note.find("of 2 variants") != std::string::npos);
+  EXPECT(build_report(dir / "runs").find("## Tuned configurations") != std::string::npos);
+  CompareOptions compare;
+  compare.a = dir / "runs" / "smoke";
+  compare.b = dir / "runs" / "smoke";
+  EXPECT(compare_runs(compare).find("selected smoke__train.lr=") != std::string::npos);
+}
+
 TEST_CASE(unused_config_keys_are_reported) {
   const auto dir = fresh_dir("typo");
   json config = tiny_copy_config();

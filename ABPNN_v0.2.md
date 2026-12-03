@@ -6,7 +6,7 @@
 
 **Date:** 2026-12-01
 
-**Last updated:** 2026-12-02 (Phase 0 decisions D19–D22; see §15)
+**Last updated:** 2026-12-03 (Phase 0 decisions D19–D22; Phase 1 decisions D23–D26 and hypothesis verdicts; see §15)
 
 **Previous version:** 0.1
 
@@ -818,6 +818,21 @@ Status meanings:
 | D20 | No separate Python prototype; model, training, and evaluation code is C++, and Python is used only for analysis | Adopted | D18 makes C++ binding. LibTorch mirrors the PyTorch API, so a prototype would save little time, and one codebase avoids divergence. Cost: no `torch.compile` and a smaller ecosystem. | 2026-12-02 |
 | D21 | Tier 1 digits: full UCI optdigits (3,823 training and 1,797 test images by different writers), with a 15% class-stratified validation split from the training file | Default | scikit-learn's 1,797-image copy is the UCI test file alone, which would leave no independent test set | 2026-12-02 |
 | D22 | Split digits are evaluated task-incrementally (primary); class-incremental is secondary | Default | The standard primary setting (van de Ven & Tolias 2019). Class-incremental, where unprotected networks forget almost everything, is reported alongside. | 2026-12-02 |
+| D23 | The success margins and decision rules for H1–H10 in `docs/phase0/preregistration.md` are confirmed unchanged | Adopted | Confirmed by the project owner before any hypothesis experiment ran | 2026-12-03 |
+| D24 | Topology ablations remove edge classes and rescale the remaining classes' §11 weights proportionally, at the same E_max. A class that would exceed its possible edges is filled, and the excess goes to the other enabled classes. | Default | Keeps every ablation at the same budget without a hand-picked allocation. Exception: H2's pre-registered comparator moves the long-range share to forward-adjacent edges only. | 2026-12-03 |
+| D25 | H1's MLP comparator is run both parameter-matched (64-64-64-64) and compute-matched (64-230-230-230, 122,820 MACs per image vs. ABPNN's 123,520) | Default | Required by pre-registration rule 4, because the parameter-matched MLP uses about 10× less compute than ABPNN at K = 10 | 2026-12-03 |
+| D26 | Tuning budget (rule 3) is implemented as a `tune` sweep over learning rates {3e-4, 1e-3, 3e-3}. For each model, the rate with the best mean validation accuracy is selected, and only that variant's test results enter a comparison. | Default | The same budget for every model in a comparison, with selection that never looks at test data | 2026-12-03 |
+| D27 | After Phase 1's negative H1 result, continue to Phase 2 as planned, retesting H1 there with the same margins. Report it as a second test and keep both results. | Default | In Phase 1, training drove the spectral radius from 0.9 to about 2.8, so the feedback network had not settled at readout (residual 0.135, 11% of neurons oscillating). Phase 2's planned safeguards and feedback modes address exactly that. Dropping feedback now would test only its unstable form. | 2026-12-03 |
+
+### Hypothesis verdicts
+
+Each verdict uses the confirmed rules (D23). The exact commands and outputs are in `docs/phase1/verdicts.txt`. Details are in `docs/phase1/README.md`.
+
+| Date | Hypothesis | Test | Result |
+| --- | --- | --- | --- |
+| 2026-12-03 | H1, first test (Phase 1) | Full ABPNN on occluded digits, 90.82 ± 1.03%, against forward-only ABPNN, MLP, compute-matched MLP, RNN, and GRU; superiority with a +1.0-point margin against each | **Not supported.** Differences: −0.31, −1.06, −1.91, +0.03, and −1.38 points. |
+| 2026-12-03 | H2, primary | Full vs. no-long-range topology at K = 3, clean digits; superiority with a +2.0-point margin | **Supported** (+86.05 points), but by construction. Without long-range edges, drive-mode input cannot reach layer 4 in 3 steps, so the comparator is at chance. This was noted before the runs. |
+| 2026-12-03 | H2, secondary | The same comparison at K = 10; +0.5-point margin | **Not supported** (−0.21 points) |
 
 ### Open decisions
 
