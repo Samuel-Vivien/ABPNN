@@ -1,0 +1,46 @@
+{
+  "name": "parity_transformer",
+  "description": "Small causal Transformer on parity. Transformers are known to struggle with parity (Hahn 2020; Deletang et al. 2023); recorded, not checked.",
+  "task": {
+    "type": "parity",
+    "mode": "final",
+    "train_sizes": [
+      2,
+      4,
+      6,
+      8,
+      10,
+      12
+    ],
+    "eval_sizes": [
+      4,
+      8,
+      12
+    ],
+    "eval_count": 1000,
+    "data_seed": 0
+  },
+  "model": {
+    "type": "transformer",
+    "d_model": 24,
+    "layers": 2,
+    "heads": 2,
+    "d_ff": 64
+  },
+  "train": {
+    "steps": 20000,
+    "eval_every": 1000,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1
+}

@@ -1,0 +1,43 @@
+{
+  "name": "digits_sparse_static",
+  "description": "Static random sparse MLP (64-128-128-128) with 12,288 hidden weights: the same edge count as ABPNN Tier 1.",
+  "task": {
+    "type": "digits",
+    "val_fraction": 0.15,
+    "split_seed": 0
+  },
+  "model": {
+    "type": "sparse_mlp",
+    "hidden": [
+      128,
+      128,
+      128
+    ],
+    "edge_budget": 12288,
+    "distribution": "erk",
+    "activation": "tanh",
+    "mode": "static"
+  },
+  "train": {
+    "epochs": 100,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0,
+    "select": "best_val"
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1,
+  "expect": {
+    "test_acc": {
+      "min": 0.93,
+      "source": "UCI optdigits documentation and Alpaydin & Kaynak (1998): MLP and k-NN classifiers reach about 97-98% on the writer-independent test set; 93% is a sanity floor"
+    }
+  }
+}

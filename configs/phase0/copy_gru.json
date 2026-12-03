@@ -1,0 +1,49 @@
+{
+  "name": "copy_gru",
+  "description": "GRU on the copy task (up to 8 symbols from an alphabet of 8).",
+  "task": {
+    "type": "copy",
+    "alphabet": 8,
+    "train_sizes": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "eval_sizes": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "eval_count": 1000,
+    "data_seed": 0
+  },
+  "model": {
+    "type": "gru",
+    "hidden_size": 56,
+    "embed_dim": 16
+  },
+  "train": {
+    "steps": 20000,
+    "eval_every": 1000,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1,
+  "expect": {
+    "test_acc": {
+      "min": 0.9,
+      "source": "Recurrent networks learn short copy tasks (Graves et al. 2014); sanity floor"
+    }
+  }
+}

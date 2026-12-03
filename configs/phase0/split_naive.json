@@ -1,0 +1,67 @@
+{
+  "name": "split_naive",
+  "description": "Split digits, task-incremental, no protection against forgetting (lower bound).",
+  "task": {
+    "type": "split_digits",
+    "tasks": [
+      [
+        0,
+        1
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        8,
+        9
+      ]
+    ],
+    "scenario": "task",
+    "val_fraction": 0.15,
+    "split_seed": 0
+  },
+  "model": {
+    "type": "mlp",
+    "hidden": [
+      64,
+      64,
+      64
+    ],
+    "activation": "tanh",
+    "skip": "none"
+  },
+  "train": {
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0
+  },
+  "continual": {
+    "strategy": "naive",
+    "epochs_per_task": 20,
+    "reset_optimizer": true
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1,
+  "expect": {
+    "acc": {
+      "min": 0.8,
+      "source": "van de Ven & Tolias (2019), split MNIST, task-incremental: fine-tuning 87%, EWC 99%, replay 99%; 80% is a sanity floor"
+    }
+  }
+}

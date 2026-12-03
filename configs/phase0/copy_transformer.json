@@ -1,0 +1,51 @@
+{
+  "name": "copy_transformer",
+  "description": "Small causal Transformer on the copy task.",
+  "task": {
+    "type": "copy",
+    "alphabet": 8,
+    "train_sizes": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "eval_sizes": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "eval_count": 1000,
+    "data_seed": 0
+  },
+  "model": {
+    "type": "transformer",
+    "d_model": 24,
+    "layers": 2,
+    "heads": 2,
+    "d_ff": 64
+  },
+  "train": {
+    "steps": 20000,
+    "eval_every": 1000,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1,
+  "expect": {
+    "test_acc": {
+      "min": 0.9,
+      "source": "Transformers copy well in distribution (Jelassi et al. 2024); sanity floor"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "name": "parity_gru",
+  "description": "GRU on parity of up to 12 bits (one target at the end).",
+  "task": {
+    "type": "parity",
+    "mode": "final",
+    "train_sizes": [
+      2,
+      4,
+      6,
+      8,
+      10,
+      12
+    ],
+    "eval_sizes": [
+      4,
+      8,
+      12
+    ],
+    "eval_count": 1000,
+    "data_seed": 0
+  },
+  "model": {
+    "type": "gru",
+    "hidden_size": 56,
+    "embed_dim": 16
+  },
+  "train": {
+    "steps": 20000,
+    "eval_every": 1000,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1,
+  "expect": {
+    "test_acc": {
+      "min": 0.9,
+      "source": "Recurrent networks solve parity (Deletang et al. 2023); sanity floor"
+    }
+  }
+}

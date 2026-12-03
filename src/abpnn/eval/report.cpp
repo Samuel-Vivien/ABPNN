@@ -1,0 +1,340 @@
+#include "abpnn/eval/report.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <map>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "abpnn/common/io.hpp"
+#include "abpnn/common/stats.hpp"
+
+namespace abpnn {
+
+bool is_percent_metric(const std::string& key) {
+  for (const char* part : {"acc", "bwt", "fwt", "forgetting"}) {
+    if (key.find(part) != std::string::npos) return true;
+  }
+  return false;
+}
+
+std::string format_metric(const std::string& key, double value) {
+  char buf[64];
+  if (is_percent_metric(key)) std::snprintf(buf, sizeof buf, "%.2f%%", 100.0 * value);
+  else std::snprintf(buf, sizeof buf, "%.4g", value);
+  return buf;
+}
+
+namespace {
+
+struct Group {
+  std::string name, family, task, model, primary;
+  nlohmann::json expect = nlohmann::json::object();
+  std::vector<nlohmann::json> runs;
+  int ok = 0, diverged = 0, failed = 0;
+};
+
+std::vector<nlohmann::json> load_summaries(const std::filesystem::path& dir) {
+  if (!std::filesystem::is_directory(dir)) throw std::runtime_error("not a directory: " + dir.string());
+  std::vector<std::filesystem::path> paths;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(dir)) {
+    if (entry.is_regular_file() && entry.path().filename() == "summary.json") paths.push_back(entry.path());
+  }
+  std::sort(paths.begin(), paths.end());
+  std::vector<nlohmann::json> out;
+  for (const auto& p : paths) {
+    try {
+      out.push_back(read_json(p));
+    } catch (const std::exception&) {
+      // A summary being written by a running job; skip it.
+    }
+  }
+  return out;
+}
+
+std::vector<double> metric_values(const std::vector<nlohmann::json>& runs, const std::string& key) {
+  std::vector<double> v;
+  for (const auto& r : runs) {
+    if (r.value("status", "") != "ok" || !r.contains("metrics")) continue;
+    const auto& m = r["metrics"];
+    if (m.contains(key) && m[key].is_number()) v.push_back(m[key].get<double>());
+  }
+  return v;
+}
+
+std::string mean_sd(const std::string& key, const std::vector<double>& v) {
+  if (v.empty()) return "-";
+  const double m = stats::mean(v), sd = stats::stddev(v);
+  char buf[96];
+  if (is_percent_metric(key)) std::snprintf(buf, sizeof buf, "%.2f ± %.2f", 100.0 * m, 100.0 * sd);
+  else std::snprintf(buf, sizeof buf, "%.4g ± %.2g", m, sd);
+  return buf;
+}
+
+std::string format_count(double v) {
+  char buf[32];
+  if (v >= 1e9) std::snprintf(buf, sizeof buf, "%.3gG", v / 1e9);
+  else if (v >= 1e6) std::snprintf(buf, sizeof buf, "%.3gM", v / 1e6);
+  else if (v >= 1e4) std::snprintf(buf, sizeof buf, "%.3gk", v / 1e3);
+  else std::snprintf(buf, sizeof buf, "%.0f", v);
+  return buf;
+}
+
+double info_number(const Group& g, const std::string& key) {
+  for (const auto& r : g.runs) {
+    if (r.contains("info") && r["info"].contains(key) && r["info"][key].is_number()) return r["info"][key].get<double>();
+  }
+  return 0.0;
+}
+
+std::map<std::string, Group> group_runs(const std::vector<nlohmann::json>& summaries) {
+  std::map<std::string, Group> groups;
+  for (const auto& s : summaries) {
+    const std::string name = s.value("name", "unnamed");
+    Group& g = groups[name];
+    g.name = name;
+    const std::string status = s.value("status", "failed");
+    if (status == "ok") ++g.ok;
+    else if (status == "diverged") ++g.diverged;
+    else ++g.failed;
+    if (g.family.empty() && s.contains("task_family")) {
+      g.family = s.value("task_family", "");
+      g.task = s.value("task", "");
+      g.primary = s.value("primary", "");
+      if (s.contains("info")) g.model = s["info"].value("model", "");
+    }
+    if (g.expect.empty() && s.contains("expect") && s["expect"].is_object()) g.expect = s["expect"];
+    g.runs.push_back(s);
+  }
+  return groups;
+}
+
+// The stability rule of §7.3: a configuration that diverges in more than 1 of 5 seeds is unstable.
+bool too_many_failures(const Group& g) {
+  const int bad = g.diverged + g.failed;
+  return bad * 5 > static_cast<int>(g.runs.size());
+}
+
+void table(std::ostringstream& os, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows) {
+  os << "|";
+  for (const auto& h : header) os << " " << h << " |";
+  os << "\n|";
+  for (size_t i = 0; i < header.size(); ++i) os << " --- |";
+  os << "\n";
+  for (const auto& row : rows) {
+    os << "|";
+    for (const auto& cell : row) os << " " << cell << " |";
+    os << "\n";
+  }
+  os << "\n";
+}
+
+std::vector<std::string> sized_metrics(const Group& g, const std::string& prefix) {
+  std::set<std::pair<long long, std::string>> found;
+  for (const auto& r : g.runs) {
+    if (!r.contains("metrics")) continue;
+    for (const auto& [key, value] : r["metrics"].items()) {
+      if (key.rfind(prefix, 0) == 0) found.emplace(std::stoll(key.substr(prefix.size())), key);
+    }
+  }
+  std::vector<std::string> out;
+  for (const auto& [n, key] : found) out.push_back(key);
+  return out;
+}
+
+}  // namespace
+
+std::string build_report(const std::filesystem::path& runs_dir, std::string* csv) {
+  const auto summaries = load_summaries(runs_dir);
+  const auto groups = group_runs(summaries);
+
+  int ok = 0, diverged = 0, failed = 0;
+  std::set<std::string> commits;
+  for (const auto& s : summaries) {
+    const std::string status = s.value("status", "failed");
+    (status == "ok" ? ok : status == "diverged" ? diverged : failed)++;
+    std::string commit = s.value("git_commit", "unknown").substr(0, 12);
+    if (s.value("git_dirty", false)) commit += " (uncommitted changes)";
+    commits.insert(commit);
+  }
+
+  std::ostringstream os;
+  os << "# ABPNN experiment report\n\n";
+  os << "- Runs directory: `" << runs_dir.generic_string() << "`\n";
+  os << "- Generated: " << now_iso8601() << "\n";
+  os << "- Runs: " << summaries.size() << " (" << ok << " ok, " << diverged << " diverged, " << failed << " failed)\n";
+  os << "- Code versions:";
+  for (const auto& c : commits) os << " `" << c << "`";
+  os << "\n- Values are mean ± standard deviation over seeds. Accuracies are percentages.\n\n";
+
+  // Expectation checks: the Phase 0 exit criterion "the baselines reach their expected accuracy".
+  std::vector<std::vector<std::string>> checks;
+  int pass = 0, checked = 0;
+  for (const auto& [name, g] : groups) {
+    if (g.expect.empty()) continue;
+    ++checked;
+    bool group_pass = true;
+    std::string conditions, means;
+    for (const auto& [metric, rule] : g.expect.items()) {
+      const auto v = metric_values(g.runs, metric);
+      const double m = v.empty() ? 0.0 : stats::mean(v);
+      bool ok_rule = !v.empty();
+      std::string condition = metric;
+      if (rule.contains("min")) {
+        condition += " ≥ " + format_metric(metric, rule["min"].get<double>());
+        ok_rule = ok_rule && m >= rule["min"].get<double>();
+      }
+      if (rule.contains("max")) {
+        condition += " ≤ " + format_metric(metric, rule["max"].get<double>());
+        ok_rule = ok_rule && m <= rule["max"].get<double>();
+      }
+      group_pass = group_pass && ok_rule;
+      conditions += (conditions.empty() ? "" : "; ") + condition;
+      means += (means.empty() ? "" : "; ") + (v.empty() ? std::string("-") : format_metric(metric, m));
+    }
+    std::string result = group_pass ? "PASS" : "FAIL";
+    if (too_many_failures(g)) result = "FAIL (unstable: more than 1 in 5 runs diverged or failed)";
+    if (result == "PASS") ++pass;
+    checks.push_back({name, conditions, means, std::to_string(g.ok) + "/" + std::to_string(g.runs.size()), result});
+  }
+  if (!checks.empty()) {
+    os << "## Expectation checks\n\n";
+    table(os, {"Configuration", "Expectation", "Mean", "Runs ok", "Result"}, checks);
+    os << "**" << pass << " of " << checked << " configurations meet their expectations.**\n\n";
+  }
+
+  // Overview.
+  std::vector<std::vector<std::string>> overview;
+  for (const auto& [name, g] : groups) {
+    const std::string primary = g.primary.empty() ? "-" : g.primary;
+    const double macs = info_number(g, "macs");
+    overview.push_back({name, g.task, g.model, format_count(info_number(g, "params")), format_count(macs),
+                        primary, g.primary.empty() ? "-" : mean_sd(g.primary, metric_values(g.runs, g.primary)),
+                        std::to_string(g.ok) + "/" + std::to_string(g.runs.size()),
+                        mean_sd("train_time_s", metric_values(g.runs, "train_time_s"))});
+  }
+  os << "## Overview\n\n";
+  os << "MACs are inference multiply-accumulates per example (digits) or per token at the longest "
+        "evaluated length (sequences); only matrix products are counted (§9.3).\n\n";
+  table(os, {"Configuration", "Task", "Model", "Params", "MACs", "Primary", "Mean ± SD", "Runs ok", "Train time (s)"},
+        overview);
+
+  // Per-family detail tables.
+  auto family_table = [&](const std::string& family, const std::string& title, const std::vector<std::string>& columns) {
+    std::vector<std::vector<std::string>> rows;
+    for (const auto& [name, g] : groups) {
+      if (g.family != family) continue;
+      std::vector<std::string> row{name};
+      for (const auto& c : columns) row.push_back(mean_sd(c, metric_values(g.runs, c)));
+      rows.push_back(row);
+    }
+    if (rows.empty()) return;
+    std::vector<std::string> header{"Configuration"};
+    header.insert(header.end(), columns.begin(), columns.end());
+    os << "## " << title << "\n\n";
+    table(os, header, rows);
+  };
+  family_table("digits", "Digit classification",
+               {"test_acc", "val_acc", "test_loss", "best_epoch", "grad_norm_max"});
+  family_table("continual", "Continual learning (split digits)",
+               {"acc", "bwt", "fwt", "forgetting", "val_acc", "val_bwt"});
+
+  // Sequence tasks: one table per task, with accuracy at each evaluated size.
+  std::map<std::string, std::vector<const Group*>> by_task;
+  for (const auto& [name, g] : groups) {
+    if (g.family == "sequence") by_task[g.task].push_back(&g);
+  }
+  for (const auto& [task, members] : by_task) {
+    std::vector<std::string> sized = sized_metrics(*members.front(), "test_acc@");
+    std::vector<std::string> header{"Configuration", "test_acc", "test_seq_acc"};
+    for (const auto& key : sized) header.push_back("n = " + key.substr(9));
+    std::vector<std::vector<std::string>> rows;
+    for (const Group* g : members) {
+      std::vector<std::string> row{g->name, mean_sd("test_acc", metric_values(g->runs, "test_acc")),
+                                   mean_sd("test_seq_acc", metric_values(g->runs, "test_seq_acc"))};
+      for (const auto& key : sized) row.push_back(mean_sd(key, metric_values(g->runs, key)));
+      rows.push_back(row);
+    }
+    os << "## Sequence task: " << task << "\n\n";
+    os << "Token accuracy on target positions, by task size n.\n\n";
+    table(os, header, rows);
+  }
+
+  if (csv) {
+    std::set<std::string> keys;
+    for (const auto& s : summaries) {
+      if (!s.contains("metrics")) continue;
+      for (const auto& [key, value] : s["metrics"].items()) {
+        if (value.is_number()) keys.insert(key);
+      }
+    }
+    std::ostringstream out;
+    out << "name,seed,status,task,model_type";
+    for (const auto& k : keys) out << "," << k;
+    out << "\n";
+    for (const auto& s : summaries) {
+      out << s.value("name", "") << "," << s.value("seed", 0) << "," << s.value("status", "") << ","
+          << s.value("task", "") << "," << s.value("model_type", "");
+      for (const auto& k : keys) {
+        out << ",";
+        if (s.contains("metrics") && s["metrics"].contains(k) && s["metrics"][k].is_number()) {
+          out << s["metrics"][k].get<double>();
+        }
+      }
+      out << "\n";
+    }
+    *csv = out.str();
+  }
+  return os.str();
+}
+
+std::string compare_runs(const CompareOptions& o, bool* supported) {
+  auto a = metric_values(load_summaries(o.a), o.metric);
+  auto b = metric_values(load_summaries(o.b), o.metric);
+  if (a.size() < 2 || b.size() < 2) {
+    throw std::runtime_error("need at least 2 successful runs with metric '" + o.metric + "' on each side (found " +
+                             std::to_string(a.size()) + " and " + std::to_string(b.size()) + ")");
+  }
+  const double sign = o.lower_is_better ? -1.0 : 1.0;
+  for (auto& v : a) v *= sign;
+  for (auto& v : b) v *= sign;
+  const stats::Welch w = stats::welch(a, b);
+
+  bool ok = false;
+  std::string rule;
+  double bound = 0.0;
+  if (o.noninferiority) {
+    bound = w.diff - stats::t_quantile(1.0 - o.alpha, w.df) * w.se;
+    ok = bound > -o.margin;
+    char level[32];
+    std::snprintf(level, sizeof level, "%g%%", 100.0 * (1.0 - o.alpha));
+    rule = std::string("non-inferiority: the lower one-sided ") + level +
+           " confidence bound of the difference must exceed -margin";
+  } else {
+    ok = w.diff >= o.margin && w.p_greater < o.alpha;
+    rule = "superiority: difference >= margin and one-sided p < alpha";
+  }
+  if (supported) *supported = ok;
+
+  auto show = [&](double v) { return format_metric(o.metric, sign * v); };
+  std::ostringstream os;
+  os << "Metric: " << o.metric << (o.lower_is_better ? " (lower is better)" : " (higher is better)") << "\n";
+  os << "A: " << o.a.generic_string() << "  n = " << a.size() << "  mean " << show(stats::mean(a)) << "  sd "
+     << format_metric(o.metric, stats::stddev(a)) << "\n";
+  os << "B: " << o.b.generic_string() << "  n = " << b.size() << "  mean " << show(stats::mean(b)) << "  sd "
+     << format_metric(o.metric, stats::stddev(b)) << "\n";
+  char line[256];
+  std::snprintf(line, sizeof line, "Improvement of A over B: %s (Welch t = %.3f, df = %.1f, one-sided p = %.4g)\n",
+                format_metric(o.metric, w.diff).c_str(), w.t, w.df, w.p_greater);
+  os << line;
+  if (o.noninferiority) os << "Lower confidence bound: " << format_metric(o.metric, bound) << "\n";
+  os << "Rule: " << rule << " (margin " << format_metric(o.metric, o.margin) << ", alpha " << o.alpha << ")\n";
+  os << "Result: " << (ok ? "SUPPORTED" : "NOT SUPPORTED") << "\n";
+  return os.str();
+}
+
+}  // namespace abpnn

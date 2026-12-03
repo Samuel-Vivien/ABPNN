@@ -1,0 +1,45 @@
+{
+  "name": "recall_gru",
+  "description": "GRU on associative recall (up to 8 key-value pairs, 4 queries). Expected to degrade as pairs grow (Arora et al. 2023); recorded, not checked.",
+  "task": {
+    "type": "recall",
+    "keys": 16,
+    "values": 16,
+    "queries": 4,
+    "train_sizes": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "eval_sizes": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "eval_count": 1000,
+    "data_seed": 0
+  },
+  "model": {
+    "type": "gru",
+    "hidden_size": 56,
+    "embed_dim": 16
+  },
+  "train": {
+    "steps": 20000,
+    "eval_every": 1000,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1
+}

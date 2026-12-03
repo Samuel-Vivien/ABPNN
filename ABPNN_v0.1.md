@@ -4,6 +4,8 @@
 
 **Version:** 0.1
 
+**Primary Programing Language:** C++
+
 **Purpose:** Define an experimental neural network architecture inspired by biological neural communication, adaptive connectivity, and distributed information processing.
 
 ## 1. Project Vision

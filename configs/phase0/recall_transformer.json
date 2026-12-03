@@ -1,0 +1,53 @@
+{
+  "name": "recall_transformer",
+  "description": "Small causal Transformer on associative recall.",
+  "task": {
+    "type": "recall",
+    "keys": 16,
+    "values": 16,
+    "queries": 4,
+    "train_sizes": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "eval_sizes": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "eval_count": 1000,
+    "data_seed": 0
+  },
+  "model": {
+    "type": "transformer",
+    "d_model": 24,
+    "layers": 2,
+    "heads": 2,
+    "d_ff": 64
+  },
+  "train": {
+    "steps": 20000,
+    "eval_every": 1000,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1,
+  "expect": {
+    "test_acc": {
+      "min": 0.9,
+      "source": "Attention solves associative recall via induction heads (Olsson et al. 2022; Arora et al. 2023); sanity floor"
+    }
+  }
+}

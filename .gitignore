@@ -1,0 +1,12 @@
+# Build output
+/build/
+/out/
+.vs/
+CMakeUserPresets.json
+
+# Experiment outputs and downloaded datasets (fetched by scripts/fetch_data.cmake)
+/runs/
+/data/
+
+# Python
+__pycache__/

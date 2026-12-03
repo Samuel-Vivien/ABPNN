@@ -1,0 +1,42 @@
+{
+  "name": "occluded_mlp",
+  "description": "MLP on occluded digits: one 4x4 patch (a quarter of the image) erased per image. Trained for 300 epochs: with occlusion, validation accuracy was still rising at 100.",
+  "task": {
+    "type": "digits",
+    "val_fraction": 0.15,
+    "split_seed": 0,
+    "occlusion": {
+      "patch": 4,
+      "fill": 0.0,
+      "train": true,
+      "eval": true,
+      "seed": 0
+    }
+  },
+  "model": {
+    "type": "mlp",
+    "hidden": [
+      64,
+      64,
+      64
+    ],
+    "activation": "tanh",
+    "skip": "none"
+  },
+  "train": {
+    "epochs": 300,
+    "batch_size": 64,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0,
+    "select": "best_val"
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "threads": 1
+}
