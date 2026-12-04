@@ -27,27 +27,40 @@ def summaries(directory):
     return out
 
 
-def best_variant(runs_dir, base):
-    """Returns (directory, ok summaries, all summaries) of the variant with the best mean val_acc."""
+def unstable(runs):
+    """Pre-registration rule 6: more than 1 of 5 seeds diverged or failed (as `abpnn report`)."""
+    return 5 * sum(s.get("status") != "ok" for s in runs) > len(runs)
+
+
+def best_variant(runs_dir, base, required=True):
+    """Returns (directory, ok summaries, all summaries) of the stable variant with the best mean val_acc.
+    If no variant is stable, exits, or returns None when required is False."""
     best = None
     for directory in sorted(glob.glob(os.path.join(runs_dir, base + "__*"))):
         runs = summaries(directory)
         ok = [s for s in runs if s.get("status") == "ok"]
-        if not ok:
+        if not ok or unstable(runs):
             continue
         mean_val = statistics.mean(s["metrics"]["val_acc"] for s in ok)
         if best is None or mean_val > best[0]:
             best = (mean_val, directory, ok, runs)
     if best is None:
-        sys.exit(f"no finished runs for {base} in {runs_dir}")
+        if not required:
+            return None
+        sys.exit(f"no stable variant with finished runs for {base} in {runs_dir}")
     return best[1], best[2], best[3]
 
 
 def design(runs_dir):
     rows = []
     bases = sorted({os.path.basename(d).split("__")[0] for d in glob.glob(os.path.join(runs_dir, "p2_*__*"))})
+    unstable_bases = []
     for base in bases:
-        directory, ok, runs = best_variant(runs_dir, base)
+        found = best_variant(runs_dir, base, required=False)
+        if found is None:
+            unstable_bases.append(base)
+            continue
+        directory, ok, runs = found
         val = statistics.mean(s["metrics"]["val_acc"] for s in ok)
         residual = statistics.mean(s["info"]["stats"]["residual"] for s in ok)
         stable = len(ok) >= 4 and len(runs) >= 5
@@ -55,6 +68,8 @@ def design(runs_dir):
     print(f"{'configuration':28s} {'learning rate':16s} {'val_acc':>8s} {'residual':>9s} {'ok':>5s}  stable")
     for base, lr, val, residual, n_ok, n, stable in rows:
         print(f"{base:28s} {lr:16s} {100 * val:7.2f}% {residual:9.4f} {n_ok:>2d}/{n:<2d}  {stable}")
+    for base in unstable_bases:
+        print(f"{base:28s} every learning rate is unstable (rule 6)")
     candidates = [r for r in rows if r[6]]
     if not candidates:
         sys.exit("no configuration is stable in at least 4 of 5 seeds")

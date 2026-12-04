@@ -115,6 +115,46 @@ TEST_CASE(tune_expands_variants_and_compare_selects_the_best) {
   EXPECT(compare_runs(compare).find("selected smoke__train.lr=") != std::string::npos);
 }
 
+TEST_CASE(unstable_variants_are_never_selected) {
+  // Pre-registration rule 6: a learning rate at which 2 of 5 seeds diverged is unstable, so it
+  // must not win on the mean of its 3 surviving seeds, however accurate they are.
+  const auto dir = fresh_dir("unstable");
+  const auto write_runs = [&](const std::string& name, const std::vector<std::string>& statuses, double val) {
+    for (size_t seed = 0; seed < statuses.size(); ++seed) {
+      const auto run_dir = dir / name / ("seed" + std::to_string(seed));
+      std::filesystem::create_directories(run_dir);
+      json s = {{"name", name}, {"seed", seed}, {"status", statuses[seed]},
+                {"task_family", "digits"}, {"task", "digits"}, {"primary", "test_acc"}};
+      if (statuses[seed] == "ok") s["metrics"] = {{"val_acc", val}, {"test_acc", val - 0.04}};
+      std::ofstream(run_dir / "summary.json") << s.dump();
+    }
+  };
+  const std::vector<std::string> stable(5, "ok");
+  write_runs("lr__train.lr=0.003", stable, 0.95);
+  write_runs("lr__train.lr=0.01", {"ok", "diverged", "ok", "diverged", "ok"}, 0.99);
+  write_runs("lr__train.lr=0.001", {"ok", "ok", "diverged", "ok", "ok"}, 0.93);  // 1 of 5 is allowed.
+
+  std::string note;
+  const auto chosen = select_variant(dir / "lr", "val_acc", &note);
+  EXPECT_EQ(chosen.filename().string(), std::string("lr__train.lr=0.003"));
+  EXPECT(note.find("of 3 variants") != std::string::npos);
+  EXPECT(note.find("unstable, not eligible: lr__train.lr=0.01") != std::string::npos);
+  EXPECT(note.find("lr__train.lr=0.001") == std::string::npos);
+  const std::string report = build_report(dir);
+  EXPECT(report.find("| lr | train.lr=0.003 | 95.00") != std::string::npos);
+
+  write_runs("all__train.lr=0.01", {"diverged", "diverged", "ok", "ok", "ok"}, 0.99);
+  write_runs("all__train.lr=0.003", {"ok", "failed", "diverged", "ok", "ok"}, 0.95);
+  bool threw = false;
+  try {
+    select_variant(dir / "all", "val_acc", nullptr);
+  } catch (const std::runtime_error& e) {
+    threw = std::string(e.what()).find("rule 6") != std::string::npos;
+  }
+  EXPECT(threw);
+  EXPECT(build_report(dir).find("| all | none: every variant is unstable") != std::string::npos);
+}
+
 TEST_CASE(unused_config_keys_are_reported) {
   const auto dir = fresh_dir("typo");
   json config = tiny_copy_config();

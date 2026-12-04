@@ -17,6 +17,8 @@ std::string build_report(const std::filesystem::path& runs_dir, std::string* csv
 // Tuned variants of a configuration are named <name>__<key>=<value> (see "tune" in a config).
 // If `path` is not a directory, returns the sibling variant <path>__* with the highest mean of
 // select_by over its successful runs (pre-registration rule 3) and describes the choice in note.
+// Unstable variants, which diverged or failed in more than 1 of 5 seeds, are never selected
+// (rule 6); if every variant is unstable, it throws.
 std::filesystem::path select_variant(const std::filesystem::path& path, const std::string& select_by, std::string* note);
 
 // Compares configuration A with configuration B on one metric across seeds, using Welch's

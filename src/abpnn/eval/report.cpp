@@ -113,11 +113,14 @@ std::map<std::string, Group> group_runs(const std::vector<nlohmann::json>& summa
   return groups;
 }
 
-// The stability rule of §7.3: a configuration that diverges in more than 1 of 5 seeds is unstable.
-bool too_many_failures(const Group& g) {
-  const int bad = g.diverged + g.failed;
-  return bad * 5 > static_cast<int>(g.runs.size());
+// The stability rule of §7.3 (pre-registration rule 6): a configuration that diverges in more
+// than 1 of 5 seeds is unstable, whatever its accuracy. Failed runs count against it too.
+bool unstable(const std::vector<nlohmann::json>& runs) {
+  const auto bad = std::count_if(runs.begin(), runs.end(), [](const nlohmann::json& r) { return r.value("status", "") != "ok"; });
+  return bad * 5 > static_cast<std::ptrdiff_t>(runs.size());
 }
+
+bool too_many_failures(const Group& g) { return unstable(g.runs); }
 
 void table(std::ostringstream& os, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows) {
   os << "|";
@@ -161,8 +164,14 @@ std::filesystem::path select_variant(const std::filesystem::path& path, const st
   std::sort(candidates.begin(), candidates.end());
   std::filesystem::path best;
   double best_value = 0.0;
+  std::vector<std::string> excluded;  // Unstable variants: never selected, however accurate (rule 6).
   for (const auto& candidate : candidates) {
-    const auto v = metric_values(load_summaries(candidate), select_by);
+    const auto runs = load_summaries(candidate);
+    if (unstable(runs)) {
+      excluded.push_back(candidate.filename().string());
+      continue;
+    }
+    const auto v = metric_values(runs, select_by);
     if (v.empty()) continue;
     const double m = stats::mean(v);
     if (best.empty() || m > best_value) {
@@ -170,12 +179,18 @@ std::filesystem::path select_variant(const std::filesystem::path& path, const st
       best_value = m;
     }
   }
+  if (best.empty() && !excluded.empty()) {
+    throw std::runtime_error("every tuned variant of " + path.generic_string() +
+                             " diverged or failed in more than 1 of 5 seeds, so the configuration is unstable "
+                             "(pre-registration rule 6)");
+  }
   if (best.empty()) {
     throw std::runtime_error("no runs at " + path.generic_string() + " and no tuned variants " + prefix + "*");
   }
   if (note) {
     *note = "selected " + best.filename().string() + " of " + std::to_string(candidates.size()) + " variants (mean " +
             select_by + " " + format_metric(select_by, best_value) + ")";
+    for (size_t i = 0; i < excluded.size(); ++i) *note += (i == 0 ? "; unstable, not eligible: " : ", ") + excluded[i];
   }
   return best;
 }
@@ -251,7 +266,12 @@ std::string build_report(const std::filesystem::path& runs_dir, std::string* csv
     if (members.size() < 2) continue;
     const Group* best = nullptr;
     double best_value = 0.0;
+    int excluded = 0;
     for (const Group* g : members) {
+      if (too_many_failures(*g)) {
+        ++excluded;
+        continue;
+      }
       const auto v = metric_values(g->runs, "val_acc");
       if (v.empty()) continue;
       if (!best || stats::mean(v) > best_value) {
@@ -259,16 +279,22 @@ std::string build_report(const std::filesystem::path& runs_dir, std::string* csv
         best_value = stats::mean(v);
       }
     }
-    if (!best) continue;
+    const std::string unstable_count = std::to_string(excluded);
+    if (!best) {
+      if (excluded > 0) tuned.push_back({base, "none: every variant is unstable", "-", "-", std::to_string(members.size()), unstable_count});
+      continue;
+    }
     tuned.push_back({base, best->name.substr(base.size() + 2), mean_sd("val_acc", metric_values(best->runs, "val_acc")),
                      best->primary.empty() ? "-" : best->primary + " " + mean_sd(best->primary, metric_values(best->runs, best->primary)),
-                     std::to_string(members.size())});
+                     std::to_string(members.size()), unstable_count});
   }
   if (!tuned.empty()) {
     os << "## Tuned configurations\n\n";
     os << "Each configuration was run at every value of its `tune` settings. The selected setting has the best "
-          "mean validation accuracy; its test results are the ones used in comparisons.\n\n";
-    table(os, {"Configuration", "Selected setting", "val_acc", "Test result", "Variants"}, tuned);
+          "mean validation accuracy among the stable variants; its test results are the ones used in comparisons. "
+          "A variant that diverged or failed in more than 1 of 5 seeds is unstable and is never selected "
+          "(pre-registration rule 6).\n\n";
+    table(os, {"Configuration", "Selected setting", "val_acc", "Test result", "Variants", "Unstable"}, tuned);
   }
 
   // Overview.

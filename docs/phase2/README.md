@@ -120,7 +120,7 @@ No run diverged, so every design is stable by the §7.3 definition. The stabilit
   | Predictive, constrained | 0.090 | 0.113 | 0.142 | 0.156 | 0.133 | 0.096 | 0.065 | 0.044 | 0.029 | 0.020 |
 
   Mean residual RMS(x(t) − x(t−1)) at each inner step, validation set.
-- **Learning rate:** four of the five designs again selected the largest rate in the grid, as 8 of 10 configurations did in Phase 1. The grid is pre-registered and was not changed. Whether a larger rate would help is an open question, and changing the grid needs a decision-log entry before any further hypothesis runs.
+- **Learning rate:** four of the five designs again selected the largest rate in the grid, as 8 of 10 configurations did in Phase 1. The grid is pre-registered and was not changed during Phase 2. Afterwards, D30 added 1e-2 to it from Phase 3 on.
 - **Wall-clock times** were measured with 4 runs sharing the CPU and are only indicative. Constrained runs took 1.0–2.6× as long as the free ones. The overhead grew with the learning rate, for reasons not yet investigated.
 
 ### H1, second test — not supported
@@ -226,7 +226,7 @@ These are recorded in the spec's decision log (§15).
 1. **Feedback has not yet earned its place.** Two tests of H1 and one of H3 are negative. The strongest positive sign is modulatory feedback's +0.65 points over the identical network without feedback (p = 0.034), which is below the pre-registered margin. 8×8 digits may be too easy to show a benefit; Phase 3's sequence tasks test different mechanisms. The spec makes no later phase conditional on H1 or H3.
 2. **On occluded digits, K = 5 is as good as K = 10 at half the compute.** The §11 default of K = 10 was not changed. Changing it would need a decision-log entry.
 3. **Halting needs a minimum step count** before it can be retested (H3 is retested in Phase 6).
-4. **The learning-rate grid** is again at its upper edge for most configurations (all 7 in Stage B selected 3e-3). Extending it needs a decision-log entry before the next hypothesis runs.
+4. **The learning-rate grid** was again at its upper edge for most configurations (all 7 in Stage B selected 3e-3). **Resolved by D30:** from Phase 3 on, the grid is {3e-4, 1e-3, 3e-3, 1e-2}, and a variant that diverges or fails in more than 1 of 5 seeds is never selected. That rule previously existed only in the report's expectation checks; selection now enforces it too. No Phase 0–2 selection changes.
 
 ## Next: Phase 3
 
@@ -236,4 +236,4 @@ Phase 3 (spec §10) extends the engine from single images to sequences:
 - Copy, associative recall, and parity, compared with the RNN, GRU, and small Transformer baselines from Phase 0.
 - **Exit:** recall-vs-length curves are recorded, and ABPNN solves the tasks at every length the RNN solves.
 
-Phase 3 configurations use modulatory feedback (D28) and fixed K (D29).
+Phase 3 configurations use modulatory feedback (D28), fixed K (D29), and the learning-rate grid {3e-4, 1e-3, 3e-3, 1e-2} for every model (D30).

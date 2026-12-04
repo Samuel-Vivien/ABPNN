@@ -2,6 +2,8 @@
 
 **Status:** Confirmed by the project owner on 2026-12-03, unchanged from the 2026-12-02 proposal (decision D23). Confirmation came before any hypothesis experiment ran.
 
+**Changes since confirmation:** D30 (2026-12-03, after Phase 2) added 1e-2 to the learning-rate grid in rule 3, from Phase 3 on. No margin has changed.
+
 **After confirmation:**
 
 - A margin may change only through an entry in the spec's decision log (§15) that states the reason.
@@ -21,7 +23,9 @@ The Tier 2+ margins (H8–H10) are provisional. They may be refined before Phase
 1. **Seeds.** Seeds 0–4 at Tier 1 and 3 seeds at Tier 2 and above. Every configuration in a comparison uses the same seed list.
 2. **Model selection.** Model selection uses validation data only. The test set is evaluated once per run, at the selected checkpoint.
 3. **Equal tuning budget.** Each model in a comparison gets the same tuning budget (§9.1):
-   - Learning rate is chosen from {3e-4, 1e-3, 3e-3} by mean validation metric over seeds.
+   - Learning rate is chosen from {3e-4, 1e-3, 3e-3, 1e-2} by mean validation metric over seeds. Phases 1–2 used {3e-4, 1e-3, 3e-3}; 1e-2 was added from Phase 3 on by decision D30, because most configurations selected the top of the old grid.
+   - The grid is fixed before the runs and is not extended during a comparison.
+   - An unstable variant (rule 6) is never selected.
    - Other hyperparameters stay at their §11 defaults unless the hypothesis names them.
 4. **Matching.** Every comparison is run twice: once at matched learned-parameter count and once at matched inference compute (MACs per example).
    - If the hypothesis names a matching, that one decides the verdict.

@@ -89,8 +89,9 @@ Each run writes `runs/<suite>/<name>/seed<k>/` containing:
 
 - Finished runs are skipped when you run them again, unless you pass `--force`.
 - `--set` overrides become part of the run name, so sweeps never overwrite each other.
-- A config's `tune` section, for example `{"train.lr": [0.0003, 0.001, 0.003]}`, runs one variant per value.
+- A config's `tune` section, for example `{"train.lr": [0.0003, 0.001, 0.003, 0.01]}`, runs one variant per value. That is the learning-rate grid from Phase 3 on (D30); Phases 1–2 used the first three values.
   - The report's "Tuned configurations" table shows the variant with the best mean validation accuracy.
+  - A variant that diverged or failed in more than 1 of 5 seeds is never selected (pre-registration rule 6).
   - `compare` uses that variant when given the configuration's base name.
 - `report` writes `report.md` and a per-run `report.csv`. Its expectation checks implement the Phase 0 exit criterion.
 - `compare A B C D` tests the difference of differences (A − B) − (C − D). `--metric-b` reads a different metric from B, for example accuracy with and without halting in the same runs.
