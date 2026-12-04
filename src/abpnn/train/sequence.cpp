@@ -119,6 +119,7 @@ nlohmann::json train_sequence(RunContext& ctx) {
       grad_norm_max = std::max(grad_norm_max, clip_grad_norm(optimizer.params(), settings.grad_clip));
       optimizer.step();
     }
+    model->on_step_end(step);
     const int64_t length = batch.tokens.size(1);
     train_macs += 3.0 * model->macs(length) * static_cast<double>(batch.tokens.numel());
     loss_window += loss.item<double>();
@@ -126,6 +127,7 @@ nlohmann::json train_sequence(RunContext& ctx) {
     steps_run = step + 1;
 
     if (steps_run % eval_every == 0 || steps_run == steps) {
+      model->on_checkpoint();
       double val_acc = 0.0;
       nlohmann::json row = {{"step", steps_run}, {"train_loss", loss_window / static_cast<double>(window)}};
       for (size_t i = 0; i < eval_sizes.size(); ++i) {

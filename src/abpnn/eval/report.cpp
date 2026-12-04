@@ -357,19 +357,40 @@ std::string build_report(const std::filesystem::path& runs_dir, std::string* csv
 }
 
 std::string compare_runs(const CompareOptions& o, bool* supported) {
-  std::string note_a, note_b;
-  const std::filesystem::path dir_a = select_variant(o.a, o.select_by, &note_a);
-  const std::filesystem::path dir_b = select_variant(o.b, o.select_by, &note_b);
-  auto a = metric_values(load_summaries(dir_a), o.metric);
-  auto b = metric_values(load_summaries(dir_b), o.metric);
-  if (a.size() < 2 || b.size() < 2) {
-    throw std::runtime_error("need at least 2 successful runs with metric '" + o.metric + "' on each side (found " +
-                             std::to_string(a.size()) + " and " + std::to_string(b.size()) + ")");
+  struct Side {
+    std::string label;
+    std::filesystem::path dir;
+    std::string metric;
+    double coefficient;
+    std::string note;
+    std::vector<double> values;
+  };
+  const bool interaction = !o.minus_c.empty() || !o.minus_d.empty();
+  if (interaction && (o.minus_c.empty() || o.minus_d.empty())) {
+    throw std::runtime_error("a difference of differences needs both C and D");
+  }
+  const std::string metric_b = o.metric_b.empty() ? o.metric : o.metric_b;
+  std::vector<Side> sides{{"A", o.a, o.metric, 1.0, "", {}}, {"B", o.b, metric_b, -1.0, "", {}}};
+  if (interaction) {
+    sides.push_back({"C", o.minus_c, metric_b, -1.0, "", {}});
+    sides.push_back({"D", o.minus_d, metric_b, 1.0, "", {}});
   }
   const double sign = o.lower_is_better ? -1.0 : 1.0;
-  for (auto& v : a) v *= sign;
-  for (auto& v : b) v *= sign;
-  const stats::Welch w = stats::welch(a, b);
+  std::vector<std::vector<double>> groups;
+  std::vector<double> coefficients;
+  for (auto& side : sides) {
+    side.dir = select_variant(side.dir, o.select_by, &side.note);
+    side.values = metric_values(load_summaries(side.dir), side.metric);
+    if (side.values.size() < 2) {
+      throw std::runtime_error("need at least 2 successful runs with metric '" + side.metric + "' in " +
+                               side.dir.generic_string() + " (found " + std::to_string(side.values.size()) + ")");
+    }
+    std::vector<double> signed_values = side.values;
+    for (auto& v : signed_values) v *= sign;
+    groups.push_back(std::move(signed_values));
+    coefficients.push_back(side.coefficient);
+  }
+  const stats::Welch w = stats::contrast(groups, coefficients);
 
   bool ok = false;
   std::string rule;
@@ -387,17 +408,19 @@ std::string compare_runs(const CompareOptions& o, bool* supported) {
   }
   if (supported) *supported = ok;
 
-  auto show = [&](double v) { return format_metric(o.metric, sign * v); };
   std::ostringstream os;
-  os << "Metric: " << o.metric << (o.lower_is_better ? " (lower is better)" : " (higher is better)") << "\n";
-  os << "A: " << dir_a.generic_string() << "  n = " << a.size() << "  mean " << show(stats::mean(a)) << "  sd "
-     << format_metric(o.metric, stats::stddev(a)) << "\n";
-  if (!note_a.empty()) os << "   " << note_a << "\n";
-  os << "B: " << dir_b.generic_string() << "  n = " << b.size() << "  mean " << show(stats::mean(b)) << "  sd "
-     << format_metric(o.metric, stats::stddev(b)) << "\n";
-  if (!note_b.empty()) os << "   " << note_b << "\n";
+  os << "Metric: " << o.metric;
+  if (metric_b != o.metric) os << " (A) vs. " << metric_b << " (B" << (interaction ? ", C, D" : "") << ")";
+  os << (o.lower_is_better ? ", lower is better" : ", higher is better") << "\n";
+  for (const auto& side : sides) {
+    os << side.label << ": " << side.dir.generic_string() << "  " << side.metric << "  n = " << side.values.size()
+       << "  mean " << format_metric(side.metric, stats::mean(side.values)) << "  sd "
+       << format_metric(side.metric, stats::stddev(side.values)) << "\n";
+    if (!side.note.empty()) os << "   " << side.note << "\n";
+  }
   char line[256];
-  std::snprintf(line, sizeof line, "Improvement of A over B: %s (Welch t = %.3f, df = %.1f, one-sided p = %.4g)\n",
+  std::snprintf(line, sizeof line, "%s: %s (Welch t = %.3f, df = %.1f, one-sided p = %.4g)\n",
+                interaction ? "Difference of differences (A - B) - (C - D)" : "Improvement of A over B",
                 format_metric(o.metric, w.diff).c_str(), w.t, w.df, w.p_greater);
   os << line;
   if (o.noninferiority) os << "Lower confidence bound: " << format_metric(o.metric, bound) << "\n";

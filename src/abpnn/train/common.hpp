@@ -50,6 +50,13 @@ torch::Tensor restrict_logits(const torch::Tensor& logits, const torch::Tensor& 
 // Loss and accuracy of a feature model, optionally restricted to the classes in `allowed`.
 EvalResult evaluate(Model& model, const Dataset& data, const torch::Tensor& allowed = {});
 
+struct HaltResult {
+  double acc = 0.0;
+  double mean_steps = 0.0;  // Inner steps per example.
+};
+// Accuracy and mean inner steps with adaptive halting at `threshold` (Model::forward_halting).
+HaltResult evaluate_halting(Model& model, const Dataset& data, double threshold);
+
 // Reads task.val_fraction and task.split_seed and loads data/optdigits.
 DigitsData load_digits_from_config(Config& cfg, const std::filesystem::path& data_dir);
 

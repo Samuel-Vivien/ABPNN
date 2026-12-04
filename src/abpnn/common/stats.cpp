@@ -84,23 +84,34 @@ double t_quantile(double p, double df) {
   return 0.5 * (lo + hi);
 }
 
-Welch welch(const std::vector<double>& a, const std::vector<double>& b) {
-  if (a.size() < 2 || b.size() < 2) throw std::invalid_argument("welch: need at least 2 values per group");
-  const double na = static_cast<double>(a.size()), nb = static_cast<double>(b.size());
-  const double sa = stddev(a), sb = stddev(b);
-  const double va = sa * sa / na, vb = sb * sb / nb;
+Welch welch(const std::vector<double>& a, const std::vector<double>& b) { return contrast({a, b}, {1.0, -1.0}); }
+
+Welch contrast(const std::vector<std::vector<double>>& groups, const std::vector<double>& coefficients) {
+  if (groups.size() != coefficients.size() || groups.empty()) {
+    throw std::invalid_argument("contrast: one coefficient per group is required");
+  }
   Welch w;
-  w.diff = mean(a) - mean(b);
-  w.se = std::sqrt(va + vb);
+  double variance = 0.0, df_denominator = 0.0, total_n = 0.0;
+  for (size_t k = 0; k < groups.size(); ++k) {
+    const auto& g = groups[k];
+    if (g.size() < 2) throw std::invalid_argument("contrast: need at least 2 values per group");
+    const double n = static_cast<double>(g.size()), s = stddev(g);
+    const double v = coefficients[k] * coefficients[k] * s * s / n;
+    w.diff += coefficients[k] * mean(g);
+    variance += v;
+    df_denominator += v * v / (n - 1.0);
+    total_n += n;
+  }
+  w.se = std::sqrt(variance);
   if (w.se == 0.0) {
-    w.df = na + nb - 2.0;
+    w.df = total_n - static_cast<double>(groups.size());
     w.t = w.diff > 0 ? std::numeric_limits<double>::infinity()
                      : (w.diff < 0 ? -std::numeric_limits<double>::infinity() : 0.0);
     w.p_greater = w.diff > 0 ? 0.0 : (w.diff < 0 ? 1.0 : 0.5);
     return w;
   }
   w.t = w.diff / w.se;
-  w.df = (va + vb) * (va + vb) / (va * va / (na - 1.0) + vb * vb / (nb - 1.0));
+  w.df = variance * variance / df_denominator;
   w.p_greater = 1.0 - student_t_cdf(w.t, w.df);
   return w;
 }

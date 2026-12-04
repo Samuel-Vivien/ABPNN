@@ -70,6 +70,29 @@ EvalResult evaluate(Model& model, const Dataset& data, const torch::Tensor& allo
   return result;
 }
 
+HaltResult evaluate_halting(Model& model, const Dataset& data, double threshold) {
+  HaltResult result;
+  const int64_t n = data.size();
+  if (n == 0) return result;
+  torch::NoGradGuard no_grad;
+  const bool was_training = model.is_training();
+  model.eval();
+  int64_t correct = 0;
+  double steps_sum = 0.0;
+  constexpr int64_t kChunk = 1024;
+  for (int64_t start = 0; start < n; start += kChunk) {
+    const int64_t end = std::min(n, start + kChunk);
+    torch::Tensor steps;
+    const torch::Tensor logits = model.forward_halting(data.x.slice(0, start, end), threshold, steps);
+    correct += (logits.argmax(1) == data.y.slice(0, start, end)).sum().item<int64_t>();
+    steps_sum += steps.to(torch::kFloat64).sum().item<double>();
+  }
+  model.train(was_training);
+  result.acc = static_cast<double>(correct) / static_cast<double>(n);
+  result.mean_steps = steps_sum / static_cast<double>(n);
+  return result;
+}
+
 DigitsData load_digits_from_config(Config& cfg, const std::filesystem::path& data_dir) {
   const double val_fraction = cfg.get("task.val_fraction", 0.15);
   const auto split_seed = cfg.get<uint64_t>("task.split_seed", 0);

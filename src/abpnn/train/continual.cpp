@@ -204,10 +204,12 @@ nlohmann::json train_continual(RunContext& ctx) {
           optimizer->step();
         }
         examples_seen += static_cast<double>(x.size(0));
+        model->on_step_end(step);
         ++step;
       }
     }
 
+    model->on_checkpoint();
     for (int64_t j = 0; j < n_tasks; ++j) {
       acc_test[static_cast<size_t>(t)][static_cast<size_t>(j)] = evaluate(*model, test[static_cast<size_t>(j)], allowed[j]).acc;
       acc_val[static_cast<size_t>(t)][static_cast<size_t>(j)] = evaluate(*model, val[static_cast<size_t>(j)], allowed[j]).acc;

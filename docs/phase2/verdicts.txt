@@ -1,0 +1,120 @@
+Phase 2 verdicts, from `python scripts/phase2_select.py verdicts runs/phase2`.
+
+--- Rule 1: Phase 2 default design (validation data only)
+configuration                learning rate     val_acc  residual    ok  stable
+p2_driving_constrained       train.lr=0.003     95.07%    0.0192  5/5   True
+p2_driving_free              train.lr=0.003     94.86%    0.1350  5/5   True
+p2_modulatory_free           train.lr=0.003     95.94%    0.0738  5/5   True
+p2_predictive_constrained    train.lr=0.003     94.58%    0.0200  5/5   True
+p2_predictive_free           train.lr=0.001     94.83%    0.1016  5/5   True
+
+Selected (rule 1): p2_modulatory_free at train.lr=0.003
+
+--- Rule 4: halting threshold (validation data only)
+H3(b) runs: h3_occluded_k20__train.lr=0.003 (5 ok)
+fixed K = 20: val_acc 95.94%
+  eps  0.001: val_acc 95.94%, mean steps 20.00, within 0.25 points: True
+  eps  0.003: val_acc 95.94%, mean steps 20.00, within 0.25 points: True
+  eps   0.01: val_acc 95.94%, mean steps 19.77, within 0.25 points: True
+  eps   0.03: val_acc 95.14%, mean steps 15.03, within 0.25 points: False
+  eps    0.1: val_acc 41.08%, mean steps  3.80, within 0.25 points: False
+
+Selected (rule 4): eps* = 0.01
+
+=== H1 retest vs h1_abpnn_forward
+> abpnn compare runs/phase2/p2_modulatory_free runs/phase1/h1_abpnn_forward --metric test_acc --margin 0.01
+Metric: test_acc, higher is better
+A: runs/phase2/p2_modulatory_free__train.lr=0.003  test_acc  n = 5  mean 91.78%  sd 0.59%
+   selected p2_modulatory_free__train.lr=0.003 of 3 variants (mean val_acc 95.94%)
+B: runs/phase1/h1_abpnn_forward__train.lr=0.003  test_acc  n = 5  mean 91.13%  sd 0.14%
+   selected h1_abpnn_forward__train.lr=0.003 of 3 variants (mean val_acc 95.35%)
+Improvement of A over B: 0.65% (Welch t = 2.388, df = 4.4, one-sided p = 0.03443)
+Rule: superiority: difference >= margin and one-sided p < alpha (margin 1.00%, alpha 0.05)
+Result: NOT SUPPORTED
+
+=== H1 retest vs h1_mlp
+> abpnn compare runs/phase2/p2_modulatory_free runs/phase1/h1_mlp --metric test_acc --margin 0.01
+Metric: test_acc, higher is better
+A: runs/phase2/p2_modulatory_free__train.lr=0.003  test_acc  n = 5  mean 91.78%  sd 0.59%
+   selected p2_modulatory_free__train.lr=0.003 of 3 variants (mean val_acc 95.94%)
+B: runs/phase1/h1_mlp__train.lr=0.001  test_acc  n = 5  mean 91.88%  sd 0.60%
+   selected h1_mlp__train.lr=0.001 of 3 variants (mean val_acc 95.49%)
+Improvement of A over B: -0.10% (Welch t = -0.266, df = 8.0, one-sided p = 0.6014)
+Rule: superiority: difference >= margin and one-sided p < alpha (margin 1.00%, alpha 0.05)
+Result: NOT SUPPORTED
+
+=== H1 retest vs h1_mlp_wide
+> abpnn compare runs/phase2/p2_modulatory_free runs/phase1/h1_mlp_wide --metric test_acc --margin 0.01
+Metric: test_acc, higher is better
+A: runs/phase2/p2_modulatory_free__train.lr=0.003  test_acc  n = 5  mean 91.78%  sd 0.59%
+   selected p2_modulatory_free__train.lr=0.003 of 3 variants (mean val_acc 95.94%)
+B: runs/phase1/h1_mlp_wide__train.lr=0.0003  test_acc  n = 5  mean 92.73%  sd 0.20%
+   selected h1_mlp_wide__train.lr=0.0003 of 3 variants (mean val_acc 96.05%)
+Improvement of A over B: -0.96% (Welch t = -3.440, df = 4.9, one-sided p = 0.9906)
+Rule: superiority: difference >= margin and one-sided p < alpha (margin 1.00%, alpha 0.05)
+Result: NOT SUPPORTED
+
+=== H1 retest vs h1_rnn
+> abpnn compare runs/phase2/p2_modulatory_free runs/phase1/h1_rnn --metric test_acc --margin 0.01
+Metric: test_acc, higher is better
+A: runs/phase2/p2_modulatory_free__train.lr=0.003  test_acc  n = 5  mean 91.78%  sd 0.59%
+   selected p2_modulatory_free__train.lr=0.003 of 3 variants (mean val_acc 95.94%)
+B: runs/phase1/h1_rnn__train.lr=0.003  test_acc  n = 5  mean 90.78%  sd 0.74%
+   selected h1_rnn__train.lr=0.003 of 3 variants (mean val_acc 95.14%)
+Improvement of A over B: 0.99% (Welch t = 2.335, df = 7.6, one-sided p = 0.02471)
+Rule: superiority: difference >= margin and one-sided p < alpha (margin 1.00%, alpha 0.05)
+Result: NOT SUPPORTED
+
+=== H1 retest vs h1_gru
+> abpnn compare runs/phase2/p2_modulatory_free runs/phase1/h1_gru --metric test_acc --margin 0.01
+Metric: test_acc, higher is better
+A: runs/phase2/p2_modulatory_free__train.lr=0.003  test_acc  n = 5  mean 91.78%  sd 0.59%
+   selected p2_modulatory_free__train.lr=0.003 of 3 variants (mean val_acc 95.94%)
+B: runs/phase1/h1_gru__train.lr=0.003  test_acc  n = 5  mean 92.20%  sd 0.49%
+   selected h1_gru__train.lr=0.003 of 3 variants (mean val_acc 96.08%)
+Improvement of A over B: -0.42% (Welch t = -1.232, df = 7.8, one-sided p = 0.873)
+Rule: superiority: difference >= margin and one-sided p < alpha (margin 1.00%, alpha 0.05)
+Result: NOT SUPPORTED
+
+=== H3(a) superiority: K = 20 vs K = 5 on occluded digits
+> abpnn compare runs/phase2/h3_occluded_k20 runs/phase2/h3_occluded_k5 --metric test_acc --margin 0.01
+Metric: test_acc, higher is better
+A: runs/phase2/h3_occluded_k20__train.lr=0.003  test_acc  n = 5  mean 91.21%  sd 0.26%
+   selected h3_occluded_k20__train.lr=0.003 of 3 variants (mean val_acc 95.94%)
+B: runs/phase2/h3_occluded_k5__train.lr=0.003  test_acc  n = 5  mean 92.06%  sd 0.83%
+   selected h3_occluded_k5__train.lr=0.003 of 3 variants (mean val_acc 95.73%)
+Improvement of A over B: -0.86% (Welch t = -2.199, df = 4.8, one-sided p = 0.9591)
+Rule: superiority: difference >= margin and one-sided p < alpha (margin 1.00%, alpha 0.05)
+Result: NOT SUPPORTED
+
+=== H3(a) interaction: (occluded K = 20 - K = 5) - (clean K = 20 - K = 5), one-sided
+> abpnn compare runs/phase2/h3_occluded_k20 runs/phase2/h3_occluded_k5 runs/phase2/h3_clean_k20 runs/phase2/h3_clean_k5 --metric test_acc --margin 0
+Metric: test_acc, higher is better
+A: runs/phase2/h3_occluded_k20__train.lr=0.003  test_acc  n = 5  mean 91.21%  sd 0.26%
+   selected h3_occluded_k20__train.lr=0.003 of 3 variants (mean val_acc 95.94%)
+B: runs/phase2/h3_occluded_k5__train.lr=0.003  test_acc  n = 5  mean 92.06%  sd 0.83%
+   selected h3_occluded_k5__train.lr=0.003 of 3 variants (mean val_acc 95.73%)
+C: runs/phase2/h3_clean_k20__train.lr=0.003  test_acc  n = 5  mean 96.51%  sd 0.35%
+   selected h3_clean_k20__train.lr=0.003 of 3 variants (mean val_acc 98.78%)
+D: runs/phase2/h3_clean_k5__train.lr=0.003  test_acc  n = 5  mean 95.97%  sd 0.10%
+   selected h3_clean_k5__train.lr=0.003 of 3 variants (mean val_acc 98.78%)
+Difference of differences (A - B) - (C - D): -1.39% (Welch t = -3.298, df = 6.4, one-sided p = 0.9925)
+Rule: superiority: difference >= margin and one-sided p < alpha (margin 0.00%, alpha 0.05)
+Result: NOT SUPPORTED
+
+=== H3(b) accuracy: halting at eps* = 0.01 vs fixed K = 20, in the same runs
+> abpnn compare runs/phase2/h3_occluded_k20 runs/phase2/h3_occluded_k20 --metric test_acc@halt=0.01 --metric-b test_acc --margin 0.005 --noninferiority
+Metric: test_acc@halt=0.01 (A) vs. test_acc (B), higher is better
+A: runs/phase2/h3_occluded_k20__train.lr=0.003  test_acc@halt=0.01  n = 5  mean 91.22%  sd 0.27%
+   selected h3_occluded_k20__train.lr=0.003 of 3 variants (mean val_acc 95.94%)
+B: runs/phase2/h3_occluded_k20__train.lr=0.003  test_acc  n = 5  mean 91.21%  sd 0.26%
+   selected h3_occluded_k20__train.lr=0.003 of 3 variants (mean val_acc 95.94%)
+Improvement of A over B: 0.01% (Welch t = 0.066, df = 8.0, one-sided p = 0.4744)
+Lower confidence bound: -0.30%
+Rule: non-inferiority: the lower one-sided 95% confidence bound of the difference must exceed -margin (margin 0.50%, alpha 0.05)
+Result: SUPPORTED
+
+=== H3(b) steps: mean test inner steps at eps* = 0.01 (h3_occluded_k20__train.lr=0.003)
+Per seed: 19.91, 19.84, 19.73, 19.92, 19.58
+Mean 19.80 of 20 (1.0% fewer). Rule: at most 15, a 25% reduction.
+Result: NOT SUPPORTED

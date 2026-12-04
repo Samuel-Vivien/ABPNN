@@ -106,7 +106,10 @@ ModelPtr make_model(Config& cfg, const ModelIO& io, uint64_t seed) {
     for (int c = 0; c < kEdgeClasses; ++c) {
       o.allocation[c] = cfg.get(std::string("model.allocation.") + edge_class_key(c), kDefaultAllocation[c]);
     }
+    o.feedback = parse_feedback(cfg.get<std::string>("model.feedback", "driving"));
     o.spectral_radius = cfg.get("model.spectral_radius", o.spectral_radius);
+    o.constrain_radius = cfg.get("model.constrain_radius", o.constrain_radius);
+    if (o.constrain_radius > 0.0) o.constrain_every = cfg.get<int64_t>("model.constrain_every", o.constrain_every);
     o.train_edges = cfg.get("model.train_edges", o.train_edges);
     o.seed = derive_seed(seed, "abpnn-topology");
     return std::make_shared<AbpnnNet>(io, o);

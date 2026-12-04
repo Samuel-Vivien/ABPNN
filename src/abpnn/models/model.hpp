@@ -54,6 +54,18 @@ class Model : public torch::nn::Module {
   virtual void on_train_begin(int64_t total_steps) {}
   virtual void on_step_begin(int64_t step) {}
   virtual bool on_after_backward(int64_t step, AdamW& optimizer) { return false; }
+  // Runs after each training step, for constraints that project the parameters.
+  virtual void on_step_end(int64_t step) {}
+  // Runs before each evaluation whose parameters may be kept (the end of every epoch, task or
+  // evaluation interval), so that constraints hold exactly for every evaluated checkpoint.
+  virtual void on_checkpoint() {}
+
+  // Adaptive halting (§4.6), for models that can stop early on easy inputs. Returns the logits
+  // and writes the inner steps used by each example into `steps`.
+  virtual bool can_halt() const { return false; }
+  virtual torch::Tensor forward_halting(const torch::Tensor& x, double threshold, torch::Tensor& steps) {
+    throw std::logic_error("this model does not support adaptive halting");
+  }
 
   // Model-specific statistics, logged with every evaluation (for example, edge counts).
   virtual nlohmann::json stats() const { return nlohmann::json::object(); }

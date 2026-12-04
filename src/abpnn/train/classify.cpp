@@ -66,6 +66,10 @@ nlohmann::json train_digits(RunContext& ctx) {
   io.in_features = kDigitPixels;
   io.num_classes = kDigitClasses;
   ModelPtr model = make_model(cfg, io, ctx.seed);
+  const auto halt_thresholds = cfg.get<std::vector<double>>("eval.halt_thresholds", {});
+  if (!halt_thresholds.empty() && !model->can_halt()) {
+    throw ConfigError("eval.halt_thresholds needs a model that supports adaptive halting");
+  }
   ctx.log.info("model: " + model->describe() + ", " + std::to_string(model->learned_params()) + " learned parameters");
   ctx.log.info("data: " + data.describe() + (occlusion.enabled ? ", occluded" : ""));
 
@@ -115,11 +119,13 @@ nlohmann::json train_digits(RunContext& ctx) {
       loss_sum += loss.item<double>() * static_cast<double>(end - start);
       correct += (logits.argmax(1) == y).sum().item<int64_t>();
       examples_seen += end - start;
+      model->on_step_end(step);
       ++step;
     }
     if (diverged) break;
     epochs_run = epoch;
 
+    model->on_checkpoint();
     const EvalResult val = evaluate(*model, data.val);
     nlohmann::json row = {{"epoch", epoch},
                           {"step", step},
@@ -147,10 +153,33 @@ nlohmann::json train_digits(RunContext& ctx) {
 
   if (select == "best_val" && best) best->restore(*model);
   const EvalResult test = evaluate(*model, data.test);
+  // Evaluated last, so the model's dynamics statistics (info.stats) describe the validation set.
   const EvalResult val = evaluate(*model, data.val);
   const double train_time = clock.seconds();
   if (save) save_checkpoint(*model, ctx.dir / "model.pt");
   ctx.log.info("selected epoch " + std::to_string(best_epoch) + ": test acc " + std::to_string(100.0 * test.acc) + "%");
+
+  nlohmann::json metrics = {{"test_acc", test.acc},
+                            {"test_loss", test.loss},
+                            {"val_acc", val.acc},
+                            {"val_loss", val.loss},
+                            {"best_epoch", best_epoch},
+                            {"epochs_run", epochs_run},
+                            {"steps", step},
+                            {"grad_norm_max", grad_norm_max},
+                            {"train_time_s", train_time},
+                            // Forward plus backward is about 3x the forward cost (§9.3).
+                            {"train_macs", 3.0 * model->macs(0) * static_cast<double>(examples_seen)}};
+  // Adaptive halting (§4.6) is evaluated on the trained model at each threshold.
+  for (double threshold : halt_thresholds) {
+    const HaltResult v = evaluate_halting(*model, data.val, threshold);
+    const HaltResult t = evaluate_halting(*model, data.test, threshold);
+    const std::string tag = "@halt=" + nlohmann::json(threshold).dump();
+    metrics["val_acc" + tag] = v.acc;
+    metrics["val_steps" + tag] = v.mean_steps;
+    metrics["test_acc" + tag] = t.acc;
+    metrics["test_steps" + tag] = t.mean_steps;
+  }
 
   nlohmann::json info = model_info(*model, 0);
   info["data"] = data.fingerprint;
@@ -159,18 +188,7 @@ nlohmann::json train_digits(RunContext& ctx) {
   return {{"status", diverged ? "diverged" : "ok"},
           {"task_family", "digits"},
           {"primary", "test_acc"},
-          {"metrics",
-           {{"test_acc", test.acc},
-            {"test_loss", test.loss},
-            {"val_acc", val.acc},
-            {"val_loss", val.loss},
-            {"best_epoch", best_epoch},
-            {"epochs_run", epochs_run},
-            {"steps", step},
-            {"grad_norm_max", grad_norm_max},
-            {"train_time_s", train_time},
-            // Forward plus backward is about 3x the forward cost (§9.3).
-            {"train_macs", 3.0 * model->macs(0) * static_cast<double>(examples_seen)}}},
+          {"metrics", metrics},
           {"info", info}};
 }
 

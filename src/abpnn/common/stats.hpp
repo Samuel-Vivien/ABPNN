@@ -21,4 +21,10 @@ struct Welch {
 };
 Welch welch(const std::vector<double>& a, const std::vector<double>& b);
 
+// A linear contrast sum_k c_k mean(group_k) of independent groups with unequal variances:
+// standard error from the per-group variances, Welch-Satterthwaite degrees of freedom, and a
+// one-sided p-value for H1: contrast > 0. welch(a, b) is the contrast {a, b} with {1, -1}.
+// Used for H3's difference of differences: (A - B) - (C - D).
+Welch contrast(const std::vector<std::vector<double>>& groups, const std::vector<double>& coefficients);
+
 }  // namespace abpnn::stats

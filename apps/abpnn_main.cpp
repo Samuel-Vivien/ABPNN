@@ -27,9 +27,12 @@ Usage:
   abpnn run <config.json> [options]      Train one configuration (all of its seeds)
   abpnn suite <config-dir> [options]     Train every *.json in a directory, then write a report
   abpnn report <runs-dir> [--out FILE]   Aggregate finished runs into Markdown and CSV
-  abpnn compare <runs-A> <runs-B> --metric NAME [--margin X] [--noninferiority]
-                [--lower-is-better] [--alpha A] [--select-by METRIC]
-                                         Test A against B with the pre-registered rule.
+  abpnn compare <runs-A> <runs-B> [<runs-C> <runs-D>] --metric NAME [--metric-b NAME]
+                [--margin X] [--noninferiority] [--lower-is-better] [--alpha A]
+                [--select-by METRIC]
+                                         Test A against B with the pre-registered rule; with
+                                         four directories, test (A - B) - (C - D). --metric-b
+                                         is the metric read from B, C and D (default: --metric).
                                          For a tuned configuration, pass its name without the
                                          __setting suffix; the variant with the best mean
                                          --select-by (default val_acc) is used.
@@ -183,12 +186,20 @@ int command_report(const std::vector<std::string>& tokens) {
 }
 
 int command_compare(const std::vector<std::string>& tokens) {
-  const Args args = parse(tokens, {"noninferiority", "lower-is-better"}, {"metric", "margin", "alpha", "select-by"});
-  if (args.positional.size() != 2) throw std::runtime_error("usage: abpnn compare <runs-A> <runs-B> --metric NAME");
+  const Args args =
+      parse(tokens, {"noninferiority", "lower-is-better"}, {"metric", "metric-b", "margin", "alpha", "select-by"});
+  if (args.positional.size() != 2 && args.positional.size() != 4) {
+    throw std::runtime_error("usage: abpnn compare <runs-A> <runs-B> [<runs-C> <runs-D>] --metric NAME");
+  }
   abpnn::CompareOptions o;
   o.a = args.positional[0];
   o.b = args.positional[1];
+  if (args.positional.size() == 4) {
+    o.minus_c = args.positional[2];
+    o.minus_d = args.positional[3];
+  }
   o.metric = args.option("metric", "test_acc");
+  o.metric_b = args.option("metric-b");
   o.margin = std::stod(args.option("margin", "0"));
   o.alpha = std::stod(args.option("alpha", "0.05"));
   o.noninferiority = args.flag("noninferiority");

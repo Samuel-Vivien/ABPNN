@@ -128,12 +128,4 @@ ClassCounts count_by_class(const LayerGrid& grid, const torch::Tensor& mask) {
   return counts;
 }
 
-torch::Tensor recurrent_selector(const LayerGrid& grid) {
-  const int64_t n = grid.neurons();
-  const torch::Tensor layer = torch::arange(n, torch::kInt64).div(grid.width, "floor");
-  const torch::Tensor target = layer.unsqueeze(1), source = layer.unsqueeze(0);
-  const torch::Tensor not_self = torch::eye(n, torch::kBool).logical_not();
-  return target.le(source).logical_and(not_self).to(torch::kFloat32);
-}
-
 }  // namespace abpnn

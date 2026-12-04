@@ -6,7 +6,7 @@
 
 **Date:** 2026-12-01
 
-**Last updated:** 2026-12-03 (Phase 0 decisions D19–D22; Phase 1 decisions D23–D26 and hypothesis verdicts; see §15)
+**Last updated:** 2026-12-03 (Phase 0 decisions D19–D22; Phase 1 decisions D23–D27; Phase 2 decisions D28–D29; hypothesis verdicts for H1–H3; see §15)
 
 **Previous version:** 0.1
 
@@ -215,7 +215,7 @@ For a static input such as an image:
 2. Apply the input for K inner steps.
 3. Read the output after step K.
 
-**Default:** fixed K. **Variant:** adaptive halting, in the style of ACT and PonderNet (Graves 2016; Banino et al. 2021). Processing stops when ‖x(t+1) − x(t)‖ < ε or when a learned halting unit fires.
+**Default:** fixed K, confirmed in Phase 2 (D29). **Variant:** adaptive halting, in the style of ACT and PonderNet (Graves 2016; Banino et al. 2021). Processing stops when ‖x(t+1) − x(t)‖ < ε or when a learned halting unit fires.
 
 ### 4.7 Inference on sequences
 
@@ -429,8 +429,8 @@ How feedback and lateral signals combine with feedforward input is the main open
 
 | Mode | Combination rule | Rationale |
 | --- | --- | --- |
-| Driving (default) | All inputs are summed in z_i (§4.4). | Simplest. |
-| Modulatory | f(z_i) is replaced by f(z_i^drive) · (1 + γ_i · tanh(z_i^mod)), with γ_i in [0, 1). z^drive sums forward and input edges; z^mod sums backward and lateral edges. | Feedback adds context without overriding input, as top-down input does at cortical dendrites (Larkum 2013). |
+| Driving | All inputs are summed in z_i (§4.4). | Simplest. The default through Phase 1. |
+| Modulatory (default from Phase 2, D28) | f(z_i) is replaced by f(z_i^drive) · (1 + γ_i · tanh(z_i^mod)), with γ_i in [0, 1). z^drive sums forward and input edges; z^mod sums backward and lateral edges. | Feedback adds context without overriding input, as top-down input does at cortical dendrites (Larkum 2013). |
 | Predictive | Backward edges carry predictions, and neurons pass prediction errors forward (Rao & Ballard 1999). | Supplies v0.1's "predictions and corrections," and a novelty signal (§5.6). |
 
 Other variants:
@@ -689,7 +689,8 @@ These are starting values, not established optimal parameters. Sweep ranges are 
 | Output | Linear readout from layer 4 to 10 classes | |
 | Activation f | tanh | |
 | Leak α | 0.5 | {0.25, 0.5, 1.0}; 1.0 for the MLP-equivalence test |
-| Inner steps K | 10 | {3, 5, 10, 20}; adaptive halting in Phase 2 |
+| Feedback mode | Modulatory (D28) | Driving, predictive; spectral-radius constraint during training (§7.2) |
+| Inner steps K | 10 | {3, 5, 10, 20}; fixed K, not adaptive halting (D29) |
 | Slow-weight edge budget E_max | 12,288 (average fan-in 48) | Equals the weight count of a 64-64-64-64 MLP |
 | Initial allocation | 50% forward-adjacent, 20% long-range (forward and backward), 15% lateral, 15% backward-adjacent | Ablations reallocate within the same budget |
 | Potential-edge budget E_pot | 1,536 | Phase 4+ |
@@ -823,16 +824,21 @@ Status meanings:
 | D25 | H1's MLP comparator is run both parameter-matched (64-64-64-64) and compute-matched (64-230-230-230, 122,820 MACs per image vs. ABPNN's 123,520) | Default | Required by pre-registration rule 4, because the parameter-matched MLP uses about 10× less compute than ABPNN at K = 10 | 2026-12-03 |
 | D26 | Tuning budget (rule 3) is implemented as a `tune` sweep over learning rates {3e-4, 1e-3, 3e-3}. For each model, the rate with the best mean validation accuracy is selected, and only that variant's test results enter a comparison. | Default | The same budget for every model in a comparison, with selection that never looks at test data | 2026-12-03 |
 | D27 | After Phase 1's negative H1 result, continue to Phase 2 as planned, retesting H1 there with the same margins. Report it as a second test and keep both results. | Default | In Phase 1, training drove the spectral radius from 0.9 to about 2.8, so the feedback network had not settled at readout (residual 0.135, 11% of neurons oscillating). Phase 2's planned safeguards and feedback modes address exactly that. Dropping feedback now would test only its unstable form. | 2026-12-03 |
+| D28 | Resolves O7: modulatory feedback (§7.2) is the default for new configurations. The spectral constraint during training stays available but off by default. The code's default for `model.feedback` stays `driving`, so earlier configurations keep their meaning; new configurations set the mode explicitly. | Default | Selected by Phase 2's pre-committed rule 1 on validation data: 95.94% validation accuracy, 0.87 points ahead of the next of five designs, with no run diverging. The constraint made driving and predictive feedback settle (residual about 0.02) without changing their accuracy. | 2026-12-03 |
+| D29 | Resolves O8: fixed K stays the default. Residual-threshold halting stays available at evaluation. | Default | Pre-committed rule 5: H3(b) is not supported. At the selected threshold, halting saved 1% of inner steps. The residual rises for the first few steps, so the rule needs a minimum step count before it is retested (Phase 6). | 2026-12-03 |
 
 ### Hypothesis verdicts
 
-Each verdict uses the confirmed rules (D23). The exact commands and outputs are in `docs/phase1/verdicts.txt`. Details are in `docs/phase1/README.md`.
+Each verdict uses the confirmed rules (D23). The exact commands and outputs are in `docs/phase1/verdicts.txt` and `docs/phase2/verdicts.txt`. Details are in each phase's `README.md`.
 
 | Date | Hypothesis | Test | Result |
 | --- | --- | --- | --- |
 | 2026-12-03 | H1, first test (Phase 1) | Full ABPNN on occluded digits, 90.82 ± 1.03%, against forward-only ABPNN, MLP, compute-matched MLP, RNN, and GRU; superiority with a +1.0-point margin against each | **Not supported.** Differences: −0.31, −1.06, −1.91, +0.03, and −1.38 points. |
 | 2026-12-03 | H2, primary | Full vs. no-long-range topology at K = 3, clean digits; superiority with a +2.0-point margin | **Supported** (+86.05 points), but by construction. Without long-range edges, drive-mode input cannot reach layer 4 in 3 steps, so the comparator is at chance. This was noted before the runs. |
 | 2026-12-03 | H2, secondary | The same comparison at K = 10; +0.5-point margin | **Not supported** (−0.21 points) |
+| 2026-12-03 | H1, second test (Phase 2, D27) | The design selected by Phase 2 rule 1 (modulatory feedback), 91.78 ± 0.59%, against the same five Phase 1 comparator runs; superiority with a +1.0-point margin against each | **Not supported.** Differences: +0.65 (p = 0.034), −0.10, −0.96, +0.99 (p = 0.025), and −0.42 points. |
+| 2026-12-03 | H3(a) | Modulatory ABPNN trained at K = 20 vs. K = 5 on occluded digits (+1.0-point margin), and the interaction with clean digits (one-sided p < 0.05) | **Not supported.** K = 20 minus K = 5: −0.86 points on occluded digits. Interaction: −1.39 points. |
+| 2026-12-03 | H3(b) | Residual-threshold halting at ε\* = 0.01 (chosen on validation) vs. fixed K = 20 on occluded digits: non-inferior accuracy (0.5-point margin) and at least 25% fewer inner steps | **Not supported.** Accuracy is non-inferior (+0.01 points), but mean steps fell only 1.0%, to 19.80. |
 
 ### Open decisions
 
@@ -844,8 +850,8 @@ Each verdict uses the confirmed rules (D23). The exact commands and outputs are 
 | O4 | Whether to prototype in Python before C++ | Resolved 2026-12-02: D20 |
 | O5 | Asynchronous processing | Research track R1 |
 | O6 | Spiking vs. rate-based neurons | Research track R3 |
-| O7 | Feedback mode: driving, modulatory, or predictive | Phase 2 |
-| O8 | Fixed K or adaptive halting | Phase 2 |
+| O7 | Feedback mode: driving, modulatory, or predictive | Resolved 2026-12-03: D28 |
+| O8 | Fixed K or adaptive halting | Resolved 2026-12-03: D29 |
 | O9 | A hybrid with attention layers as a fallback | Phase 8 |
 | O10 | Topographic rows | Phase 1 (as a variant) |
 | O11 | Tokenizer at Tier 3 and above | Phase 8 |
@@ -857,7 +863,7 @@ Each verdict uses the confirmed rules (D23). The exact commands and outputs are 
 | Whether neurons should operate asynchronously | D4, O5 |
 | How often neurons should update | Every inner step; K steps per input or token (§4.6–4.7) |
 | Whether connections transmit continuously or through discrete messages | D5, O6 |
-| How signals should be weighted and combined | Weighted sum by default; O7 |
+| How signals should be weighted and combined | Weighted sums; lateral and backward signals scale the forward drive by default (modulatory mode, D28) |
 | How connection usefulness should be measured | D11 (§5.3) |
 | How structural changes should be coordinated | Periodic structural updates under budgets (§5.4) |
 | Which learning algorithms should control the three learning systems | D10, D12, D13 (§6) |

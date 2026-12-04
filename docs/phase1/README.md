@@ -148,7 +148,7 @@ Every topology is within noise of every other one and of the MLP baselines from 
 
 ### Stability: training pushes feedback into a regime that does not settle
 
-These are the §7.3 statistics on the test set at the end of training. The spectral radius of S starts at or below 0.9 in every configuration.
+These are the §7.3 statistics on the validation set at the end of training. (An earlier version of this page said test set; the trainer evaluates validation last, so the statistics describe validation data.) The spectral radius of S starts at or below 0.9 in every configuration.
 
 | Configuration | Spectral radius after training | Final-step residual | Neurons reversing direction on the last step |
 | --- | --- | --- | --- |

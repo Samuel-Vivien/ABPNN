@@ -6,9 +6,9 @@ Research code for the architecture specified in [ABPNN_v0.2.md](ABPNN_v0.2.md). 
 
 | Phase | State |
 | --- | --- |
-| 0. Foundations | Exit criterion met on 2026-12-02: all 20 baseline configurations ran on 5 seeds, and every expectation check passed ([results](docs/phase0/README.md#results)). Still open: confirming the [pre-registered margins](docs/phase0/preregistration.md), and the follow-up items of the [literature review](docs/phase0/literature_review.md). |
+| 0. Foundations | Exit criterion met on 2026-12-02: all 20 baseline configurations ran on 5 seeds, and every expectation check passed ([results](docs/phase0/README.md#results)). The [pre-registered margins](docs/phase0/preregistration.md) were confirmed on 2026-12-03 (D23). Still open: the follow-up items of the [literature review](docs/phase0/literature_review.md). |
 | 1. Core recurrent engine | Exit criterion met on 2026-12-03. The engine passes all §4.9 invariants. H1 is not supported. H2 is supported only by construction at K = 3 and not supported at K = 10. Training pushed feedback into a regime that does not settle, which Phase 2 addresses. See [docs/phase1/README.md](docs/phase1/README.md). |
-| 2. Feedback and iterative inference | Not started |
+| 2. Feedback and iterative inference | Exit criterion met on 2026-12-03. All 180 runs were stable. Modulatory feedback is the new default (D28); fixed K stays the default (D29). H1 (second test) and H3 are not supported. See [docs/phase2/README.md](docs/phase2/README.md). |
 
 ## Requirements
 
@@ -93,6 +93,8 @@ Each run writes `runs/<suite>/<name>/seed<k>/` containing:
   - The report's "Tuned configurations" table shows the variant with the best mean validation accuracy.
   - `compare` uses that variant when given the configuration's base name.
 - `report` writes `report.md` and a per-run `report.csv`. Its expectation checks implement the Phase 0 exit criterion.
+- `compare A B C D` tests the difference of differences (A − B) − (C − D). `--metric-b` reads a different metric from B, for example accuracy with and without halting in the same runs.
+- `python scripts/phase2_select.py verdicts runs/phase2` re-applies Phase 2's selection rules and reruns every Phase 2 verdict.
 
 ## Repository layout
 
@@ -100,7 +102,9 @@ Each run writes `runs/<suite>/<name>/seed<k>/` containing:
 | --- | --- |
 | `ABPNN_v0.2.md` | The specification and decision log |
 | `docs/phase0/` | Phase 0 protocol, status, and pre-registered hypothesis margins |
+| `docs/phase1/`, `docs/phase2/` | Each phase's status, results, verdict output, and report |
 | `configs/phase0/` | Baseline configurations |
+| `configs/phase1/`, `configs/phase2/` | Hypothesis and sweep configurations (Phase 2 in stages A and B) |
 | `src/abpnn/common/` | Configuration, random numbers, I/O, statistics, build info |
 | `src/abpnn/data/` | UCI digits (including occlusion and task splits) and the synthetic sequence tasks |
 | `src/abpnn/models/` | The ABPNN engine (`abpnn_net`, `topology`) and the baselines: MLP, sparse MLP (static, SET, RigL), RNN/GRU, Transformer |
@@ -108,4 +112,4 @@ Each run writes `runs/<suite>/<name>/seed<k>/` containing:
 | `src/abpnn/eval/` | Continual-learning metrics, reports, and hypothesis comparisons |
 | `apps/` | The `abpnn` command-line program |
 | `tests/` | Unit and end-to-end tests |
-| `scripts/` | Build and data-download scripts |
+| `scripts/` | Build and data-download scripts, and the Phase 2 selection and verdict script |

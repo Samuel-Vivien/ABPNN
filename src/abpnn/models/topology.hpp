@@ -56,7 +56,4 @@ Topology sample_topology(const LayerGrid& grid, const ClassWeights& weights, int
 
 ClassCounts count_by_class(const LayerGrid& grid, const torch::Tensor& mask);
 
-// [N, N] float tensor, 1 where an edge j -> i would be lateral or backward (layer(i) <= layer(j), i != j).
-torch::Tensor recurrent_selector(const LayerGrid& grid);
-
 }  // namespace abpnn
